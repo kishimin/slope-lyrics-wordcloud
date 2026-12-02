@@ -1,8 +1,10 @@
 """Small tests of the rules that protect committed files from changes."""
 
+from pathlib import Path
+
 import pytest
 
-from slope_lyrics_wordcloud.lock_guard import Change, judge, parse_name_status
+from slope_lyrics_wordcloud.lock_guard import Change, judge, main, parse_name_status
 
 pytestmark = pytest.mark.small
 
@@ -86,3 +88,9 @@ def test_one_violation_fails_a_diff_that_also_has_allowed_changes() -> None:
     verdict = judge([ADDED, MODIFIED, deleted], approved=True)
     assert not verdict.ok
     assert verdict.approved_modifications == ("locked/existing.txt",)
+
+
+def test_the_base_ref_is_required(capsys: pytest.CaptureFixture[str]) -> None:
+    """Running without a base ref fails and explains the usage."""
+    assert main([], {}, Path.cwd()) != 0
+    assert "usage" in capsys.readouterr().err.lower()
