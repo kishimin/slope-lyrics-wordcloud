@@ -1,0 +1,58 @@
+name: ci-pull-request
+
+# `labeled` and `unlabeled` re-run the checks when the atdd-unlock-approved
+# label is added or removed, because the lock job reads that label.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+permissions:
+  contents: read
+
+# uv's own cache is left off and no workflow uses actions/cache or
+# actions/upload-artifact: nothing may carry lyrics out of a job.
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: false
+      - run: uv sync
+      - run: uv run poe format-check
+      - run: uv run poe lint
+      - run: uv run poe typecheck
+      - run: uv run poe test-small
+      - run: uv run poe test-medium
+      - run: uv run poe coverage
+
+  acceptance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: false
+      - run: uv sync
+      - run: uv run poe test-acceptance
+
+  acceptance-lock:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # The merge base needs the whole history.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: false
+      - run: uv sync
+      - name: Check that the acceptance tests are untouched
+        env:
+          ATDD_UNLOCK_APPROVED: ${{ contains(github.event.pull_request.labels.*.name, 'atdd-unlock-approved') }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: uv run poe acceptance-lock "$BASE_SHA"
