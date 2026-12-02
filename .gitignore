@@ -1,0 +1,17 @@
+# Lyrics must never be committed: the local cache and the analysis output stay out of git.
+.cache/lyrics/
+out/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+
+# Tool caches and reports
+.pytest_cache/
+.ruff_cache/
+.pyright/
+.coverage
+.coverage.*
+coverage.json
+htmlcov/
