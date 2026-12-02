@@ -145,6 +145,17 @@
 | ---------------- | -------------------------------------------------------------------------------------------------------- |
 | 取得・解析・画像 | Python（uv で管理）、SudachiPy、wordcloud、Pillow。開発基盤と `pull_request` の CI は #2 で整える        |
 | 画面             | Vite + React + TypeScript。パッケージ管理と実行は Bun。開発基盤と CI は画面を作る #6 で整える            |
+
+### 開発環境と静的検査
+
+画面の開発環境は Zipnami（`kishimin/random-postal-code`）と同じ構成にし、静的検査は Zipnami と同等以上に厳しくする。
+解析側の Python も、画面側と同じ水準の厳しさにそろえる。
+
+| 対象   | 構成                                                                                                                                                                                                                                                  |
+| ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 画面   | Bun のワークスペース、Prettier、oxlint と ESLint の併用、markuplint、TypeScript の strict、Vitest（Small・Medium・Large のサイズ別）、Playwright、Storybook。ESLint は Zipnami の規則を下限とし、typescript-eslint は `strictTypeChecked` と `stylisticTypeChecked` を使う |
+| 解析   | ruff format、ruff の lint（`select = ["ALL"]` を基準に、formatter と衝突する規則だけを外す）、pyright の strict、pytest（サイズ別）                                                                                                                       |
+| 共通   | カバレッジの全体サマリーの各指標が 80% 未満なら CI を失敗させる。lint の抑制コメントには理由を必須とする                                                                                                                                             |
 | ホスティング     | Cloudflare Pages（wrangler でデプロイ）、閲覧制限は Cloudflare Access（いずれも無料枠）                  |
 | 定期実行         | GitHub Actions の `schedule`（週 1 回）と `workflow_dispatch` で、取得 → 解析 → 画像生成 → デプロイを行う |
 
