@@ -2,7 +2,11 @@
 
 import pytest
 
-from slope_lyrics_wordcloud.coverage_gate import ReportFormatError, metrics_from_report
+from slope_lyrics_wordcloud.coverage_gate import (
+    ReportFormatError,
+    main,
+    metrics_from_report,
+)
 
 pytestmark = pytest.mark.small
 
@@ -81,3 +85,9 @@ def test_a_report_with_a_non_integer_figure_is_rejected() -> None:
     report["totals"] = {"covered_lines": "many"}
     with pytest.raises(ReportFormatError):
         metrics_from_report(report)
+
+
+def test_the_report_path_is_required(capsys: pytest.CaptureFixture[str]) -> None:
+    """Running without a report path fails and explains the usage."""
+    assert main([]) != 0
+    assert "usage" in capsys.readouterr().err.lower()
