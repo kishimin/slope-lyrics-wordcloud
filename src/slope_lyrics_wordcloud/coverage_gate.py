@@ -6,11 +6,18 @@ line figure hide a low branch figure and the other way around.
 
 from __future__ import annotations
 
+import json
+import sys
 from dataclasses import dataclass
-from typing import cast
+from pathlib import Path
+from typing import TYPE_CHECKING, cast
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
 
 THRESHOLD_PERCENT = 80
 TOTALS = "totals"
+USAGE = "usage: python -m slope_lyrics_wordcloud.coverage_gate <coverage.json>\n"
 
 
 class ReportFormatError(Exception):
@@ -74,3 +81,32 @@ def metrics_from_report(report: object) -> list[Metric]:
             _count(totals, "num_branches"),
         ),
     ]
+
+
+def main(arguments: Sequence[str]) -> int:
+    """Judge the report named by the argument and return the exit code."""
+    if len(arguments) != 1:
+        sys.stderr.write(USAGE)
+        return 2
+    try:
+        report: object = json.loads(Path(arguments[0]).read_text(encoding="utf-8"))
+        metrics = metrics_from_report(report)
+    except (OSError, ValueError, ReportFormatError) as error:
+        sys.stderr.write(f"{error}\n")
+        return 2
+    for metric in metrics:
+        sys.stdout.write(
+            f"{metric.name:<8}{metric.covered:>8}/{metric.total:<8}"
+            f"{metric.percent:>8.2f}%\n",
+        )
+    failing = [metric for metric in metrics if not metric.passes]
+    for metric in failing:
+        sys.stderr.write(
+            f"{metric.name} coverage {metric.percent:.2f}% "
+            f"is below {THRESHOLD_PERCENT}%\n",
+        )
+    return 1 if failing else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
