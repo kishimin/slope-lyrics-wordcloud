@@ -72,24 +72,24 @@ def test_fails_and_names_the_line_metric_when_only_lines_are_low(
     assert "branch" not in error
 
 
-def test_fails_when_the_report_file_does_not_exist(
+def test_fails_and_names_the_file_when_the_report_does_not_exist(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """A missing report is an error, not a pass."""
+    """A missing report is an error that says which file is missing."""
     assert main([str(tmp_path / "missing.json")]) != 0
-    assert capsys.readouterr().err != ""
+    assert "missing.json" in capsys.readouterr().err
 
 
-def test_fails_when_the_report_is_not_json(
+def test_fails_and_explains_when_the_report_is_not_json(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """A report that cannot be parsed is an error, not a pass."""
+    """A report that cannot be parsed is an error that says why."""
     report = tmp_path / "coverage.json"
     report.write_text("not json", encoding="utf-8")
     assert main([str(report)]) != 0
-    assert capsys.readouterr().err != ""
+    assert "Expecting value" in capsys.readouterr().err
 
 
 def test_fails_and_explains_when_the_report_lacks_totals(

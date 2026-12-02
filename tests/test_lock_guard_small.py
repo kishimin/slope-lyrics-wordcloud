@@ -4,12 +4,19 @@ from pathlib import Path
 
 import pytest
 
-from slope_lyrics_wordcloud.lock_guard import Change, judge, main, parse_name_status
+from slope_lyrics_wordcloud.lock_guard import (
+    USAGE,
+    Change,
+    judge,
+    main,
+    parse_name_status,
+)
 
 pytestmark = pytest.mark.small
 
 ADDED = Change("A", ("locked/new.txt",))
 MODIFIED = Change("M", ("locked/existing.txt",))
+USAGE_ERROR = 2
 
 
 def test_parse_reads_one_change_per_path() -> None:
@@ -31,6 +38,15 @@ def test_parse_keeps_both_paths_of_a_rename() -> None:
     ]
 
 
+def test_parse_keeps_both_paths_of_a_copy() -> None:
+    """A copy names its source and its copy, like a rename does."""
+    output = "C100\0locked/source.txt\0locked/copy.txt\0M\0locked/existing.txt\0"
+    assert parse_name_status(output) == [
+        Change("C", ("locked/source.txt", "locked/copy.txt")),
+        Change("M", ("locked/existing.txt",)),
+    ]
+
+
 def test_parse_of_an_empty_diff_has_no_changes() -> None:
     """An empty diff output means nothing changed."""
     assert parse_name_status("") == []
@@ -40,6 +56,15 @@ def test_parse_of_an_empty_diff_has_no_changes() -> None:
 def test_added_files_are_allowed(*, approved: bool) -> None:
     """A new file passes whether or not the change is approved."""
     verdict = judge([ADDED], approved=approved)
+    assert verdict.ok
+    assert verdict.approved_modifications == ()
+
+
+@pytest.mark.parametrize("approved", [False, True], ids=["unlabeled", "labeled"])
+def test_copied_files_are_allowed(*, approved: bool) -> None:
+    """A copy adds a file and leaves its source, so it passes like an addition."""
+    copied = Change("C", ("locked/source.txt", "locked/copy.txt"))
+    verdict = judge([copied], approved=approved)
     assert verdict.ok
     assert verdict.approved_modifications == ()
 
@@ -72,6 +97,16 @@ def test_deleted_renamed_or_retyped_files_are_always_rejected(
     assert any("locked/before.txt" in text for text in verdict.violations)
 
 
+@pytest.mark.parametrize("approved", [False, True], ids=["unlabeled", "labeled"])
+def test_a_status_that_is_not_known_is_rejected_and_shows_its_letter(
+    *,
+    approved: bool,
+) -> None:
+    """A status the check does not know fails closed and is named in the report."""
+    verdict = judge([Change("X", ("locked/odd.txt",))], approved=approved)
+    assert verdict.violations == ("changed (X): locked/odd.txt",)
+
+
 def test_rename_violation_names_both_paths() -> None:
     """A renamed file is reported with its old and its new path."""
     change = Change("R", ("locked/old.txt", "locked/new.txt"))
@@ -91,6 +126,6 @@ def test_one_violation_fails_a_diff_that_also_has_allowed_changes() -> None:
 
 
 def test_the_base_ref_is_required(capsys: pytest.CaptureFixture[str]) -> None:
-    """Running without a base ref fails and explains the usage."""
-    assert main([], {}, Path.cwd()) != 0
-    assert "usage" in capsys.readouterr().err.lower()
+    """Running without a base ref fails with exit code 2 and the usage line."""
+    assert main([], {}, Path.cwd()) == USAGE_ERROR
+    assert capsys.readouterr().err == USAGE

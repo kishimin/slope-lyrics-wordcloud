@@ -21,6 +21,7 @@ KEPT = f"{LOCKED}/kept.txt"
 ADDED_FILE = f"{LOCKED}/added.txt"
 UNLOCKED: dict[str, str] = {}
 APPROVED = {"ATDD_UNLOCK_APPROVED": "true"}
+GIT_FAILURE = 2
 
 
 def _git(repo: Path, *args: str) -> None:
@@ -146,6 +147,7 @@ def test_an_unknown_base_fails_with_a_message(
     repo: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """A base that git cannot resolve is an error, not a pass."""
-    assert main(["no-such-base"], UNLOCKED, repo) != 0
-    assert capsys.readouterr().err != ""
+    """A base that git cannot resolve is an error that names the git command."""
+    assert main(["no-such-base"], UNLOCKED, repo) == GIT_FAILURE
+    error = capsys.readouterr().err
+    assert "git merge-base no-such-base HEAD failed" in error
