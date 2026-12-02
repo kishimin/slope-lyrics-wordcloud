@@ -7,8 +7,20 @@ type-changed files are never allowed, because they remove a committed check.
 
 from __future__ import annotations
 
+import os
+import shutil
+import subprocess
+import sys
 from dataclasses import dataclass
+from pathlib import Path
+from typing import TYPE_CHECKING
 
+if TYPE_CHECKING:
+    from collections.abc import Mapping, Sequence
+
+LOCKED_DIRECTORY = "acceptance"
+APPROVAL_VARIABLE = "ATDD_UNLOCK_APPROVED"
+USAGE = "usage: python -m slope_lyrics_wordcloud.lock_guard <base>\n"
 ADDED = frozenset({"A", "C"})
 MODIFIED = "M"
 LABELS = {
@@ -40,6 +52,14 @@ class Verdict:
         return not self.violations
 
 
+class GitError(Exception):
+    """Raised when a git command the check depends on fails."""
+
+    def __init__(self, arguments: Sequence[str], detail: str) -> None:
+        """Describe the failed command and why it failed."""
+        super().__init__(f"git {' '.join(arguments)} failed: {detail}")
+
+
 def parse_name_status(output: str) -> list[Change]:
     """Parse `git diff -z --name-status` output into changes."""
     tokens = output.split("\0")
@@ -67,3 +87,55 @@ def judge(changes: list[Change], *, approved: bool) -> Verdict:
         label = LABELS.get(change.status, f"changed ({change.status})")
         violations.append(f"{label}: {' -> '.join(change.paths)}")
     return Verdict(tuple(violations), tuple(approved_modifications))
+
+
+def _git(repo: Path, *arguments: str) -> str:
+    """Run git in the repository and return its standard output."""
+    git = shutil.which("git")
+    if git is None:
+        raise GitError(arguments, "git is not available on PATH")
+    result = subprocess.run(  # noqa: S603  # git is resolved above and the caller fixes the arguments
+        [git, *arguments],
+        cwd=repo,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=False,
+    )
+    if result.returncode != 0:
+        raise GitError(arguments, result.stderr.strip())
+    return result.stdout
+
+
+def main(arguments: Sequence[str], environ: Mapping[str, str], repo: Path) -> int:
+    """Check the locked directory against the base ref and return the exit code."""
+    if len(arguments) != 1:
+        sys.stderr.write(USAGE)
+        return 2
+    approved = environ.get(APPROVAL_VARIABLE) == "true"
+    try:
+        merge_base = _git(repo, "merge-base", arguments[0], "HEAD").strip()
+        output = _git(
+            repo,
+            "diff",
+            "-z",
+            "--name-status",
+            "-M",
+            merge_base,
+            "HEAD",
+            "--",
+            LOCKED_DIRECTORY,
+        )
+    except GitError as error:
+        sys.stderr.write(f"{error}\n")
+        return 2
+    verdict = judge(parse_name_status(output), approved=approved)
+    for path in verdict.approved_modifications:
+        sys.stdout.write(f"approved modification: {path}\n")
+    for violation in verdict.violations:
+        sys.stderr.write(f"violation: {violation}\n")
+    return 0 if verdict.ok else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:], os.environ, Path.cwd()))
