@@ -30,11 +30,13 @@ test-small = "pytest -m small"
 test-medium = "pytest -m medium"
 test-acceptance = "pytest -m acceptance"
 
+# The suppression check takes no directories: it walks the whole project, so a
+# file outside src, tests and acceptance cannot escape it.
 [tool.poe.tasks.lint]
 help = "Run ruff and reject suppression comments that lack a reason."
 sequence = [
     { cmd = "ruff check" },
-    { cmd = "python -m slope_lyrics_wordcloud.suppression_check src tests acceptance", env = { PYTHONPATH = "src" } },
+    { cmd = "python -m slope_lyrics_wordcloud.suppression_check", env = { PYTHONPATH = "src" } },
 ]
 
 [tool.poe.tasks.coverage]
@@ -105,7 +107,7 @@ known-first-party = ["slope_lyrics_wordcloud"]
 "acceptance/**" = ["S101"]
 
 [tool.pyright]
-include = ["src", "tests", "acceptance"]
+include = ["src", "tests", "acceptance", "conftest.py"]
 extraPaths = ["src"]
 pythonVersion = "3.12"
 typeCheckingMode = "strict"
