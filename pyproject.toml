@@ -23,6 +23,13 @@ dev = [
 [tool.uv]
 package = false
 
+# Bytecode records only the mtime and size of its source, so a test module
+# rewritten within one second at the same size would run from the stale cache.
+# Not writing bytecode is cheaper than deleting __pycache__ before every task,
+# and it covers modules that tests write and rewrite while they run.
+[tool.poe]
+env = { PYTHONDONTWRITEBYTECODE = "1" }
+
 [tool.poe.tasks]
 format-check = "ruff format --check"
 typecheck = "pyright"
