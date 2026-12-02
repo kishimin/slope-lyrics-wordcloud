@@ -135,3 +135,36 @@ def test_without_arguments_it_skips_a_virtual_environment_with_any_name(
     (tmp_path / "env" / "pyvenv.cfg").write_text("home = /usr\n", encoding="utf-8")
     (environment / "unreasoned.py").write_text(UNREASONED, encoding="utf-8")
     assert _run_cli(tmp_path).returncode == 0
+
+
+def test_without_arguments_the_working_directory_is_walked(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Root-level and nested files are reported; skipped directories are not."""
+    nested = tmp_path / "scripts"
+    hidden = tmp_path / ".venv"
+    nested.mkdir()
+    hidden.mkdir()
+    (tmp_path / "root_level.py").write_text(UNREASONED, encoding="utf-8")
+    (nested / "nested.py").write_text(UNREASONED, encoding="utf-8")
+    (nested / "notes.txt").write_text(UNREASONED, encoding="utf-8")
+    (hidden / "installed.py").write_text(UNREASONED, encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    assert main([]) != 0
+    error = capsys.readouterr().err
+    assert "root_level.py:2" in error
+    assert str(Path("scripts") / "nested.py") + ":2" in error
+    assert "installed.py" not in error
+    assert "notes.txt" not in error
+
+
+def test_without_arguments_a_clean_working_directory_passes(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The exit code is zero when the walked project has no unreasoned comment."""
+    (tmp_path / "reasoned.py").write_text(REASONED, encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    assert main([]) == 0
