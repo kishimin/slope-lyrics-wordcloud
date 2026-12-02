@@ -17,12 +17,14 @@ concurrency:
 
 # uv's own cache is left off and no workflow uses actions/cache or
 # actions/upload-artifact: nothing may carry lyrics out of a job.
+# The repository uses SHA-256 object IDs, which actions/checkout handles only
+# from v6.0.3 on; older versions fail to fetch the pull request's merge commit.
 jobs:
   checks:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v6
         with:
           enable-cache: false
@@ -38,7 +40,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v6
         with:
           enable-cache: false
@@ -50,7 +52,7 @@ jobs:
     timeout-minutes: 5
     steps:
       # The merge base needs the whole history.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - uses: astral-sh/setup-uv@v6
