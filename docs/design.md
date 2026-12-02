@@ -163,5 +163,5 @@
 
 | 項目                         | 決まる場所 | 質問                                                                                                         |
 | ---------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------ |
-| 本番で使う歌詞の取得元       | #8         | [#1 の質問コメント](https://github.com/kishimin/slope-lyrics-wordcloud/issues/1#issuecomment-7344359629) |
-| 一般公開してよい出力の範囲   | #8         | [#1 の質問コメント](https://github.com/kishimin/slope-lyrics-wordcloud/issues/1#issuecomment-7344359629) |
+| 本番で使う歌詞の取得元       | #8         | [#1 の質問コメント](https://github.com/kishimin/slope-lyrics-wordcloud/issues/1#issuecomment-7360262495) |
+| 一般公開してよい出力の範囲   | #8         | [#1 の質問コメント](https://github.com/kishimin/slope-lyrics-wordcloud/issues/1#issuecomment-7360262495) |
