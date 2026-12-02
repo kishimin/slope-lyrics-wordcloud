@@ -1,0 +1,110 @@
+[project]
+name = "slope-lyrics-wordcloud"
+version = "0.1.0"
+description = "Word frequencies and word clouds computed from song lyrics, published without the lyrics."
+requires-python = ">=3.12"
+dependencies = []
+
+# The development tools are pinned so that the same checks run everywhere.
+# pyright[nodejs] bundles Node.js; plain pyright would download it at run time.
+[dependency-groups]
+dev = [
+    "coverage==7.11.0",
+    "poethepoet==0.37.0",
+    "pyright[nodejs]==1.1.407",
+    "pytest==8.4.2",
+    "pyyaml==6.0.3",
+    "ruff==0.14.0",
+    "types-pyyaml==6.0.12.20250915",
+]
+
+# The package is imported through `src` (see pytest and pyright below), so uv
+# does not need to build it. This keeps `uv run` working without a build backend.
+[tool.uv]
+package = false
+
+[tool.poe.tasks]
+format-check = "ruff format --check"
+typecheck = "pyright"
+test-small = "pytest -m small"
+test-medium = "pytest -m medium"
+test-acceptance = "pytest -m acceptance"
+
+[tool.poe.tasks.lint]
+help = "Run ruff and reject suppression comments that lack a reason."
+sequence = [
+    { cmd = "ruff check" },
+    { cmd = "python -m slope_lyrics_wordcloud.suppression_check src tests acceptance", env = { PYTHONPATH = "src" } },
+]
+
+[tool.poe.tasks.coverage]
+help = "Measure small and medium tests and fail below 80% line or branch coverage."
+sequence = [
+    { cmd = "coverage erase" },
+    { cmd = 'coverage run -m pytest -m "small or medium"' },
+    { cmd = "coverage report" },
+    { cmd = "coverage json -o coverage.json" },
+    { cmd = "python -m slope_lyrics_wordcloud.coverage_gate coverage.json", env = { PYTHONPATH = "src" } },
+]
+
+[tool.poe.tasks.acceptance-lock]
+help = "Check that the acceptance tests are untouched since the merge base. Takes the base ref."
+cmd = "python -m slope_lyrics_wordcloud.acceptance_lock"
+env = { PYTHONPATH = "src" }
+
+[tool.pytest.ini_options]
+testpaths = ["tests", "acceptance"]
+pythonpath = ["src"]
+addopts = ["--strict-markers"]
+markers = [
+    "small: runs in one process without the file system, network or other processes",
+    "medium: uses the file system or other local processes, but not the network",
+    "acceptance: acceptance tests that observe the project from the outside",
+]
+
+[tool.coverage.run]
+branch = true
+source = ["src"]
+
+[tool.coverage.report]
+show_missing = true
+exclude_also = ["if __name__ == .__main__.:"]
+
+[tool.ruff]
+target-version = "py312"
+src = ["src"]
+
+[tool.ruff.lint]
+select = ["ALL"]
+# Only what docs/design.md allows: rules that conflict with the formatter, and
+# one rule of each pair of mutually exclusive rules (D203/D211, D212/D213).
+ignore = [
+    "W191",
+    "E111",
+    "E114",
+    "E117",
+    "D206",
+    "D300",
+    "Q000",
+    "Q001",
+    "Q002",
+    "Q003",
+    "COM812",
+    "COM819",
+    "ISC001",
+    "ISC002",
+    "D203",
+    "D213",
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101"]
+"acceptance/**" = ["S101"]
+
+[tool.pyright]
+include = ["src", "tests", "acceptance"]
+extraPaths = ["src"]
+pythonVersion = "3.12"
+typeCheckingMode = "strict"
+venvPath = "."
+venv = ".venv"
