@@ -49,7 +49,7 @@ sequence = [
 
 [tool.poe.tasks.acceptance-lock]
 help = "Check that the acceptance tests are untouched since the merge base. Takes the base ref."
-cmd = "python -m slope_lyrics_wordcloud.acceptance_lock"
+cmd = "python -m slope_lyrics_wordcloud.lock_guard"
 env = { PYTHONPATH = "src" }
 
 [tool.pytest.ini_options]
@@ -96,6 +96,9 @@ ignore = [
     "D203",
     "D213",
 ]
+
+[tool.ruff.lint.isort]
+known-first-party = ["slope_lyrics_wordcloud"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101"]
