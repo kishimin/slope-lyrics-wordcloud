@@ -107,6 +107,17 @@ def test_the_directory_source_needs_its_directory(cwd: Path, tmp_path: Path) -> 
     assert settings.source_dir == source_dir
 
 
+def test_a_relative_source_directory_is_resolved_against_the_working_directory(
+    cwd: Path,
+) -> None:
+    """A relative path counts from where the command runs, not from the process."""
+    env = {"SLW_LYRICS_SOURCE": "directory", "SLW_LYRICS_SOURCE_DIR": "songs"}
+
+    settings = load_settings(env, cwd)
+
+    assert settings.source_dir == cwd / "songs"
+
+
 def test_the_directory_source_without_a_directory_is_rejected(cwd: Path) -> None:
     """Choosing the directory source without saying where is a setting error."""
     with pytest.raises(UsageError):

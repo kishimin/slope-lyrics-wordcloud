@@ -139,8 +139,12 @@ def test_the_first_result_with_non_empty_lyrics_is_returned() -> None:
 
 @pytest.mark.parametrize(
     "body",
-    [b"[]", results(None, ""), results()],
-    ids=["no-results", "only-empty-lyrics", "empty-list"],
+    [
+        b"[]",
+        results(None, ""),
+        json.dumps([{"id": 1}]).encode(),
+    ],
+    ids=["no-results", "only-empty-lyrics", "no-plainlyrics-key"],
 )
 def test_no_result_with_lyrics_means_not_found(body: bytes) -> None:
     """Without a usable result the title is not found, which is not an error."""
