@@ -10,7 +10,9 @@ might.
 
 from __future__ import annotations
 
+import hashlib
 import json
+import shutil
 import sys
 import time
 from dataclasses import dataclass
@@ -161,6 +163,31 @@ class DirectorySource:
             message = "a lyrics file is not valid UTF-8"
             raise SourceError(message) from None
         return lyrics or None
+
+
+class LyricsCache:
+    """A directory holding fetched lyrics, the only place they may be kept."""
+
+    def __init__(self, directory: Path) -> None:
+        """Remember the cache directory, which need not exist yet."""
+        self._directory = directory
+
+    def store(self, title: str, credit: str, lyrics: str) -> None:
+        """Write the lyrics as UTF-8 bytes into a file named after a hash."""
+        # A hash instead of the title: titles may hold path separators.
+        key = hashlib.sha256(f"{credit}\0{title}".encode()).hexdigest()
+        self._directory.mkdir(parents=True, exist_ok=True)
+        (self._directory / f"{key}.txt").write_bytes(lyrics.encode("utf-8"))
+
+    def clear(self) -> None:
+        """Remove everything in the cache directory, keeping the directory."""
+        if not self._directory.is_dir():
+            return
+        for child in self._directory.iterdir():
+            if child.is_dir() and not child.is_symlink():
+                shutil.rmtree(child)
+            else:
+                child.unlink()
 
 
 def urlopen_transport(url: str, headers: Mapping[str, str]) -> bytes:
