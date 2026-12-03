@@ -34,6 +34,8 @@ from slope_lyrics_wordcloud.lyrics import (
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
 
+    from slope_lyrics_wordcloud.lyrics import Settings
+
 # The columns of a song list, in order (docs/design.md, "楽曲一覧").
 HEADER = (
     "title",
@@ -160,6 +162,14 @@ def _read_song_lists(paths: Sequence[Path]) -> list[Song]:
     return songs
 
 
+def _titles_not_found(songs: Sequence[Song], settings: Settings) -> list[str]:
+    """List, in order, the titles of the songs the source has no lyrics for."""
+    source = build_source(settings)
+    return [
+        song.title for song in songs if source.fetch(song.title, song.credit) is None
+    ]
+
+
 def main(
     argv: Sequence[str] | None = None,
     *,
@@ -175,12 +185,7 @@ def main(
         songs = _read_song_lists(
             [directory / path for path in cast("list[str]", args.songs)],
         )
-        source = build_source(settings)
-        not_found = [
-            song.title
-            for song in songs
-            if source.fetch(song.title, song.credit) is None
-        ]
+        not_found = _titles_not_found(songs, settings)
         total = len(songs)
         found = total - len(not_found)
         report = {
