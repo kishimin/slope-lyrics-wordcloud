@@ -241,3 +241,16 @@ def test_song_lists_without_songs_are_rejected(
     ]
 
     reject(song_lists)
+
+
+@pytest.mark.parametrize("line", ["", "title-only", "a,b,c,d,e,f,g,h"])
+def test_a_row_without_seven_columns_is_rejected(
+    tmp_path: Path,
+    reject: Reject,
+    line: str,
+) -> None:
+    """A blank row, a short row or a long row is a usage error, not a skipped line."""
+    songs = tmp_path / "songs.csv"
+    songs.write_text(f"{','.join(HEADER)}\n{line}\n", encoding="utf-8")
+
+    reject([songs])
