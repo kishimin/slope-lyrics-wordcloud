@@ -269,3 +269,21 @@ def test_a_file_that_is_not_utf8_is_rejected_without_quoting_it(
 
     # UnicodeDecodeError holds the bytes in .object, so it must not be chained.
     assert_raised_from_none_without_the_marker(raised.value, MARKER)
+
+
+def test_a_file_that_cannot_be_read_is_rejected_without_quoting_the_error(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """An OSError names the path and may repeat text, so the error must not chain it."""
+    write_song(tmp_path, CREDIT, TITLE, LYRICS.encode())
+
+    def refuse(self: Path, *_arguments: object, **_options: object) -> str:
+        raise PermissionError(13, f"access denied {MARKER}", str(self))
+
+    monkeypatch.setattr("pathlib.Path.read_text", refuse)
+
+    with pytest.raises(SourceError) as raised:
+        DirectorySource(tmp_path).fetch(TITLE, CREDIT)
+
+    assert_raised_from_none_without_the_marker(raised.value, MARKER)

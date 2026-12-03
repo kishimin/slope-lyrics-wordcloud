@@ -200,6 +200,50 @@ def test_lyrics_that_cannot_be_written_as_utf8_end_with_one_and_leak_nothing(
     assert list(cwd.rglob("*")) == []
 
 
+def test_a_cache_that_cannot_be_written_ends_with_one_and_leaks_nothing(
+    cwd: Path,
+    env: dict[str, str],
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """A file where the cache directory belongs is an error line, not a traceback."""
+    (cwd / ".cache").write_text("a file, not a directory", encoding="utf-8")
+
+    code = main(["fetch", "--song", FOUND, CREDIT], env=env, cwd=cwd)
+
+    captured = capsys.readouterr()
+    assert code == EXIT_FAILURE
+    assert captured.err.startswith("error:")
+    assert captured.out == ""
+    assert MARKER not in captured.err
+    assert str(cwd) not in captured.err
+
+
+def test_a_cache_that_cannot_be_cleared_ends_with_one_and_leaks_nothing(
+    cwd: Path,
+    env: dict[str, str],
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A file that cannot be deleted is an error line, not a traceback."""
+    assert main(["fetch", "--song", FOUND, CREDIT], env=env, cwd=cwd) == 0
+    capsys.readouterr()
+
+    def refuse(self: Path, *, missing_ok: bool = False) -> None:
+        del missing_ok
+        message = f"the file is locked: {self}"
+        raise PermissionError(message)
+
+    monkeypatch.setattr("pathlib.Path.unlink", refuse)
+
+    code = main(["clear-cache"], env=env, cwd=cwd)
+
+    captured = capsys.readouterr()
+    assert code == EXIT_FAILURE
+    assert captured.err.startswith("error:")
+    assert captured.out == ""
+    assert str(cwd) not in captured.err
+
+
 def test_clear_cache_removes_the_cached_lyrics_quietly(
     cwd: Path,
     env: dict[str, str],
