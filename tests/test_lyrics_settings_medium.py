@@ -66,6 +66,34 @@ def test_the_lrclib_url_can_be_pointed_elsewhere(cwd: Path) -> None:
     assert settings.lrclib_url == "http://127.0.0.1:9"
 
 
+@pytest.mark.parametrize("url", ["http://lrclib.test", "https://lrclib.test/base"])
+def test_an_http_or_https_lrclib_url_is_accepted(cwd: Path, url: str) -> None:
+    """Both schemes with a host name are valid bases for the search API."""
+    assert load_settings({"SLW_LRCLIB_URL": url}, cwd).lrclib_url == url
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "secret-token.test",
+        "ftp://secret-token.test",
+        "file:///secret-token",
+        "http://",
+        "https:///secret-token",
+    ],
+    ids=["no-scheme", "other-scheme", "file-scheme", "no-host", "empty-host"],
+)
+def test_an_lrclib_url_that_is_not_http_is_rejected_without_echoing_it(
+    cwd: Path,
+    url: str,
+) -> None:
+    """A URL the source cannot open is a setting error, and the URL stays unquoted."""
+    with pytest.raises(UsageError, match="SLW_LRCLIB_URL") as raised:
+        load_settings({"SLW_LRCLIB_URL": url}, cwd)
+
+    assert "secret-token" not in str(raised.value)
+
+
 def test_the_directory_source_needs_its_directory(cwd: Path, tmp_path: Path) -> None:
     """The directory source reads the directory given in the settings."""
     source_dir = tmp_path / "source"

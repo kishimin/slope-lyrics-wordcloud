@@ -174,6 +174,21 @@ def test_the_transport_reports_a_body_cut_short_without_quoting_it(
     assert_raised_from_none_without_the_marker(raised.value, MARKER)
 
 
+@pytest.mark.parametrize(
+    "url",
+    [f"{MARKER}-without-a-scheme", f"http://[::1/{MARKER}"],
+    ids=["no-scheme", "broken-host"],
+)
+def test_the_transport_reports_a_url_it_cannot_open_without_quoting_it(
+    url: str,
+) -> None:
+    """The ValueError of urllib repeats the URL, so the error must not chain it."""
+    with pytest.raises(SourceError) as raised:
+        urlopen_transport(url, {})
+
+    assert_raised_from_none_without_the_marker(raised.value, MARKER)
+
+
 def test_the_transport_reports_an_unreachable_server(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
