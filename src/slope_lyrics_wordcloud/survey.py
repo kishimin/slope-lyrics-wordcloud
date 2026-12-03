@@ -28,6 +28,7 @@ from slope_lyrics_wordcloud.lyrics import (
     build_source,
     fail,
     load_settings,
+    write_atomically,
 )
 
 if TYPE_CHECKING:
@@ -191,10 +192,8 @@ def main(
         }
         output = directory / cast("str", args.output)
         output.parent.mkdir(parents=True, exist_ok=True)
-        output.write_text(
-            json.dumps(report, ensure_ascii=False) + "\n",
-            encoding="utf-8",
-        )
+        text = json.dumps(report, ensure_ascii=False) + "\n"
+        write_atomically(output, text.encode("utf-8"))
         sys.stdout.write(
             f"total={total} found={found} not-found={len(not_found)}\n",
         )
@@ -202,6 +201,9 @@ def main(
         return fail(error, EXIT_USAGE)
     except SourceError as error:
         return fail(error, EXIT_FAILURE)
+    except OSError:
+        # The OSError names the path of the report, so only a fixed message is kept.
+        return fail("the report could not be written", EXIT_FAILURE)
     return 0
 
 

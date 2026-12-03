@@ -216,7 +216,7 @@ class DirectorySource:
         return lyrics or None
 
 
-def _write_without_following(target: Path, data: bytes) -> None:
+def write_atomically(target: Path, data: bytes) -> None:
     """Put the bytes at the target as a new regular file, never through a link."""
     # Writing to the target itself would follow a symlink an entry was swapped for,
     # and put lyrics in the file it points to, outside the cache. A new file made
@@ -253,7 +253,7 @@ class LyricsCache:
             message = "the lyrics cannot be encoded as UTF-8"
             raise SourceError(message) from None
         self._directory.mkdir(parents=True, exist_ok=True)
-        _write_without_following(self._directory / f"{key}.txt", data)
+        write_atomically(self._directory / f"{key}.txt", data)
 
     def clear(self) -> None:
         """Remove everything in the cache directory, keeping the directory."""
