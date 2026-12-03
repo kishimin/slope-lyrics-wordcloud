@@ -27,6 +27,15 @@ LYRICS = f"{MARKER} 青い傘が坂道を転がっていく\nまだ名前のな�
 TITLE = "ダミーの曲"
 CREDIT = "日向坂46"
 SERVER_ERROR = 500
+PROXY_VARIABLES = (
+    "HTTP_PROXY",
+    "http_proxy",
+    "HTTPS_PROXY",
+    "https_proxy",
+    "ALL_PROXY",
+    "all_proxy",
+)
+LOOPBACK_HOSTS = "127.0.0.1,localhost"
 
 
 class Reply:
@@ -62,9 +71,18 @@ class ReplyHandler(BaseHTTPRequestHandler):
         self.wfile.write(self.reply.body)
 
 
+def bypass_proxies_for_loopback(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep urllib from sending loopback requests through a proxy of the machine."""
+    for name in PROXY_VARIABLES:
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("NO_PROXY", LOOPBACK_HOSTS)
+    monkeypatch.setenv("no_proxy", LOOPBACK_HOSTS)
+
+
 @pytest.fixture
-def server() -> Iterator[tuple[Reply, str]]:
+def server(monkeypatch: pytest.MonkeyPatch) -> Iterator[tuple[Reply, str]]:
     """Serve the prepared reply on a free local port."""
+    bypass_proxies_for_loopback(monkeypatch)
     reply = Reply()
     handler = type("BoundReplyHandler", (ReplyHandler,), {"reply": reply})
     httpd = ThreadingHTTPServer(("127.0.0.1", 0), handler)
@@ -119,8 +137,11 @@ def test_the_transport_reports_a_body_cut_short_without_quoting_it(
     assert MARKER not in "".join(traceback.format_exception(raised.value))
 
 
-def test_the_transport_reports_an_unreachable_server() -> None:
+def test_the_transport_reports_an_unreachable_server(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """A refused connection is an error of the source, not a crash."""
+    bypass_proxies_for_loopback(monkeypatch)
     # The probe stays bound but never listens, so nothing else can take the port
     # and the connection is refused for as long as the call runs.
     with socket.socket() as probe:
