@@ -36,6 +36,8 @@ class Reply:
         """Answer 200 with an empty body until told otherwise."""
         self.status = 200
         self.body = b""
+        # What Content-Length announces, when it should differ from the body.
+        self.declared_length: int | None = None
         self.user_agents: list[str] = []
 
 
@@ -52,7 +54,10 @@ class ReplyHandler(BaseHTTPRequestHandler):
         """Send the prepared status and body."""
         self.reply.user_agents.append(self.headers.get("User-Agent", ""))
         self.send_response(self.reply.status)
-        self.send_header("Content-Length", str(len(self.reply.body)))
+        length = self.reply.declared_length
+        if length is None:
+            length = len(self.reply.body)
+        self.send_header("Content-Length", str(length))
         self.end_headers()
         self.wfile.write(self.reply.body)
 
@@ -97,6 +102,20 @@ def test_the_transport_reports_an_http_error_without_the_body(
         urlopen_transport(url, {})
 
     assert str(SERVER_ERROR) in str(raised.value)
+    assert MARKER not in "".join(traceback.format_exception(raised.value))
+
+
+def test_the_transport_reports_a_body_cut_short_without_quoting_it(
+    server: tuple[Reply, str],
+) -> None:
+    """A connection that ends before Content-Length bytes is an error of the source."""
+    reply, url = server
+    reply.body = f"cut {LYRICS}".encode()
+    reply.declared_length = len(reply.body) + 100
+
+    with pytest.raises(SourceError) as raised:
+        urlopen_transport(url, {})
+
     assert MARKER not in "".join(traceback.format_exception(raised.value))
 
 
