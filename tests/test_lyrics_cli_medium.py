@@ -262,6 +262,33 @@ def test_clear_cache_removes_the_cached_lyrics_quietly(
     assert cached_texts(cwd) == []
 
 
+@pytest.mark.parametrize(
+    "leftover",
+    [
+        {"SLW_LYRICS_SOURCE": "somewhere-else"},
+        {"SLW_LYRICS_SOURCE": "directory"},
+        {"SLW_LRCLIB_URL": "ftp://lrclib.test"},
+    ],
+    ids=["unknown-source", "directory-without-dir", "unusable-url"],
+)
+def test_clear_cache_does_not_depend_on_the_source_settings(
+    cwd: Path,
+    env: dict[str, str],
+    capsys: pytest.CaptureFixture[str],
+    leftover: dict[str, str],
+) -> None:
+    """A source setting left behind in the environment cannot block the deletion."""
+    assert main(["fetch", "--song", FOUND, CREDIT], env=env, cwd=cwd) == 0
+    capsys.readouterr()
+
+    code = main(["clear-cache"], env=leftover, cwd=cwd)
+
+    captured = capsys.readouterr()
+    assert code == 0
+    assert captured.err == ""
+    assert cached_texts(cwd) == []
+
+
 def test_clear_cache_with_a_cache_outside_the_runner_temp_is_a_usage_error(
     cwd: Path,
     tmp_path: Path,
