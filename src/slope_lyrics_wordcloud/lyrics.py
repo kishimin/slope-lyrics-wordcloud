@@ -14,10 +14,13 @@ import json
 import sys
 import time
 from typing import TYPE_CHECKING, Protocol, cast
+from urllib.error import HTTPError
 from urllib.parse import urlencode
+from urllib.request import Request, urlopen
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
+    from pathlib import Path
 
 EXIT_FAILURE = 1
 
@@ -25,6 +28,7 @@ USER_AGENT = (
     "slope-lyrics-wordcloud (https://github.com/kishimin/slope-lyrics-wordcloud)"
 )
 MIN_REQUEST_INTERVAL_SECONDS = 1.0
+REQUEST_TIMEOUT_SECONDS = 30.0
 
 type Transport = Callable[[str, Mapping[str, str]], bytes]
 
@@ -79,6 +83,42 @@ class LrclibSource:
             - (self._clock() - self._last_response_at)
         ) > 0:
             self._sleep(remaining)
+
+
+class DirectorySource:
+    """Read lyrics from `<root>/<credit>/<title>.txt` files, offline."""
+
+    def __init__(self, root: Path) -> None:
+        """Remember the directory that holds the song files."""
+        self._root = root.resolve()
+
+    def fetch(self, title: str, credit: str) -> str | None:
+        """Return the text of the song's file, or None if it is absent or empty."""
+        path = (self._root / credit / f"{title}.txt").resolve()
+        if not path.is_relative_to(self._root) or not path.is_file():
+            return None
+        try:
+            lyrics = path.read_bytes().decode("utf-8")
+        except UnicodeDecodeError:
+            # Chaining the decode error would print the bytes in a traceback.
+            message = "a lyrics file is not valid UTF-8"
+            raise SourceError(message) from None
+        return lyrics or None
+
+
+def urlopen_transport(url: str, headers: Mapping[str, str]) -> bytes:
+    """GET the URL and return the body, failing without quoting an error body."""
+    request = Request(url, headers=dict(headers))  # noqa: S310  # the URL is an operator setting
+    try:
+        with urlopen(request, timeout=REQUEST_TIMEOUT_SECONDS) as response:  # noqa: S310  # the URL is an operator setting
+            return response.read()
+    except HTTPError as error:
+        # The body of an error response may hold lyrics, so only the status is kept.
+        message = f"the source answered with HTTP status {error.code}"
+        raise SourceError(message) from None
+    except OSError:
+        message = "the source could not be reached"
+        raise SourceError(message) from None
 
 
 def _first_lyrics(body: bytes) -> str | None:
