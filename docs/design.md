@@ -145,7 +145,7 @@
 | `SLW_LRCLIB_URL`        | LRCLIB の基底 URL                                                      | `https://lrclib.net`                 |
 | `SLW_LYRICS_CACHE_DIR`  | キャッシュの場所。`$RUNNER_TEMP` 配下だけを指定できる                  | 作業ディレクトリの `.cache/lyrics/`  |
 
-空文字の環境変数は未設定として扱う。LRCLIB への 1 件の要求は 30 秒で打ち切り、取得元に届かなかったものとして終了コード 1 にする。
+空文字の環境変数は未設定として扱う。LRCLIB への 1 件の要求は、接続から応答本文の最後までを通して 30 秒で打ち切り、取得元に届かなかったものとして終了コード 1 にする。本文が少しずつ届き続ける場合も同じ。
 `clear-cache` が見るのはキャッシュの場所の設定（`SLW_LYRICS_CACHE_DIR` と `RUNNER_TEMP`）だけで、取得元の設定に誤りが残っていても歌詞を消せる。
 `SLW_LYRICS_CACHE_DIR` が未設定のとき、`.cache` や `.cache/lyrics` がシンボリックリンクで別の場所を指していれば、`fetch` も `clear-cache` も何も書かず消さずに終了コード 2 で終える（リンク先を無断でキャッシュの根にして消さないため）。
 
