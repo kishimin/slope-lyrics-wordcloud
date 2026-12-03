@@ -187,6 +187,10 @@ class DirectorySource:
             # Chaining the decode error would print the bytes in a traceback.
             message = "a lyrics file is not valid UTF-8"
             raise SourceError(message) from None
+        except OSError:
+            # The OSError names the path and may repeat text, so it is not chained.
+            message = "a lyrics file could not be read"
+            raise SourceError(message) from None
         return lyrics or None
 
 
@@ -365,10 +369,14 @@ def main(
         return _fail(error, EXIT_USAGE)
     except SourceError as error:
         return _fail(error, EXIT_FAILURE)
+    except OSError:
+        # Writing or clearing the cache failed. The OSError names the path of the
+        # cache, so only a fixed message is reported.
+        return _fail("the cache could not be written or cleared", EXIT_FAILURE)
     return 0
 
 
-def _fail(error: Exception, code: int) -> int:
+def _fail(error: object, code: int) -> int:
     """Report the error on stderr and return the exit code."""
     sys.stderr.write(f"error: {error}\n")
     return code
