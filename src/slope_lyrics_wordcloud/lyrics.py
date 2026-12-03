@@ -28,6 +28,7 @@ from urllib.request import ProxyHandler, Request, build_opener, urlopen
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
+    from http.client import HTTPResponse
 
 EXIT_FAILURE = 1
 EXIT_USAGE = 2
@@ -41,7 +42,9 @@ USER_AGENT = (
     "slope-lyrics-wordcloud (https://github.com/kishimin/slope-lyrics-wordcloud)"
 )
 MIN_REQUEST_INTERVAL_SECONDS = 1.0
+# One request, from connecting to the last byte of the body, may take this long.
 REQUEST_TIMEOUT_SECONDS = 30.0
+READ_CHUNK_BYTES = 64 * 1024
 
 SOURCE_LRCLIB = "lrclib"
 SOURCE_DIRECTORY = "directory"
@@ -262,8 +265,31 @@ def _is_loopback(url: str) -> bool:
         return False
 
 
+def _read_body(response: HTTPResponse, deadline: float) -> bytes:
+    """Read the body, giving up once the monotonic clock passes the deadline."""
+    # urllib's timeout limits each wait on the socket, so a source that sends a
+    # byte every few seconds would never hit it. The deadline is checked between
+    # reads, and read1 returns after one wait, which is why read is not used.
+    chunks: list[bytes] = []
+    while True:
+        if time.monotonic() >= deadline:
+            message = "the source did not finish its answer in time"
+            # No error is being handled here, but the caller's context stays hidden too.
+            raise SourceError(message) from None
+        chunk = response.read1(READ_CHUNK_BYTES)
+        if not chunk:
+            break
+        chunks.append(chunk)
+    if response.length:
+        # Unlike read, read1 does not raise when the body ends before Content-Length.
+        message = "the source ended its answer early"
+        raise SourceError(message) from None
+    return b"".join(chunks)
+
+
 def urlopen_transport(url: str, headers: Mapping[str, str]) -> bytes:
     """GET the URL and return the body, failing without quoting an error body."""
+    deadline = time.monotonic() + REQUEST_TIMEOUT_SECONDS
     try:
         request = Request(url, headers=dict(headers))  # noqa: S310  # the URL is an operator setting
         if _is_loopback(url):
@@ -277,7 +303,7 @@ def urlopen_transport(url: str, headers: Mapping[str, str]) -> bytes:
                 timeout=REQUEST_TIMEOUT_SECONDS,
             )
         with response_context as response:
-            return response.read()
+            return _read_body(response, deadline)
     except HTTPError as error:
         # The body of an error response may hold lyrics, so only the status is kept.
         message = f"the source answered with HTTP status {error.code}"
