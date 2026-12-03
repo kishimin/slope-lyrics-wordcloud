@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import socket
 import threading
-import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import TYPE_CHECKING, ClassVar, override
 
@@ -15,6 +14,7 @@ from slope_lyrics_wordcloud.lyrics import (
     SourceError,
     urlopen_transport,
 )
+from tests.leak_checks import assert_raised_from_none_without_the_marker
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -120,7 +120,8 @@ def test_the_transport_reports_an_http_error_without_the_body(
         urlopen_transport(url, {})
 
     assert str(SERVER_ERROR) in str(raised.value)
-    assert MARKER not in "".join(traceback.format_exception(raised.value))
+    # urllib's HTTPError keeps the response body open, so it must not be chained.
+    assert_raised_from_none_without_the_marker(raised.value, MARKER)
 
 
 def test_the_transport_reports_a_body_cut_short_without_quoting_it(
@@ -134,7 +135,8 @@ def test_the_transport_reports_a_body_cut_short_without_quoting_it(
     with pytest.raises(SourceError) as raised:
         urlopen_transport(url, {})
 
-    assert MARKER not in "".join(traceback.format_exception(raised.value))
+    # IncompleteRead keeps the bytes read so far in .partial, so it must not be chained.
+    assert_raised_from_none_without_the_marker(raised.value, MARKER)
 
 
 def test_the_transport_reports_an_unreachable_server(
@@ -215,5 +217,5 @@ def test_a_file_that_is_not_utf8_is_rejected_without_quoting_it(
     with pytest.raises(SourceError) as raised:
         DirectorySource(tmp_path).fetch(TITLE, CREDIT)
 
-    # The traceback is what an operator sees, and it prints chained errors too.
-    assert MARKER not in "".join(traceback.format_exception(raised.value))
+    # UnicodeDecodeError holds the bytes in .object, so it must not be chained.
+    assert_raised_from_none_without_the_marker(raised.value, MARKER)

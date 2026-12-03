@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 import json
-import traceback
 from typing import TYPE_CHECKING
 from urllib.parse import parse_qs, urlparse
 
 import pytest
 
 from slope_lyrics_wordcloud.lyrics import LrclibSource, SourceError
+from tests.leak_checks import assert_raised_from_none_without_the_marker
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -157,8 +157,8 @@ def test_a_body_that_is_not_json_is_rejected_without_quoting_it() -> None:
     with pytest.raises(SourceError) as raised:
         source.fetch(TITLE, CREDIT)
 
-    # The traceback is what an operator sees, and it prints chained errors too.
-    assert MARKER not in "".join(traceback.format_exception(raised.value))
+    # json.JSONDecodeError holds the whole body in .doc, so it must not be chained.
+    assert_raised_from_none_without_the_marker(raised.value, MARKER)
 
 
 def test_json_that_is_not_a_list_of_results_is_rejected_without_quoting_it() -> None:
