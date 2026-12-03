@@ -165,7 +165,7 @@ class DirectorySource:
         if not path.is_relative_to(self._root) or not path.is_file():
             return None
         try:
-            lyrics = path.read_bytes().decode("utf-8")
+            lyrics = path.read_text(encoding="utf-8")
         except UnicodeDecodeError:
             # Chaining the decode error would print the bytes in a traceback.
             message = "a lyrics file is not valid UTF-8"
