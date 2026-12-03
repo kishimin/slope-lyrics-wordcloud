@@ -73,7 +73,7 @@ pythonpath = ["src"]
 addopts = ["--strict-markers"]
 markers = [
     "small: runs in one process without the file system, network or other processes",
-    "medium: uses the file system or other local processes, but not the network",
+    "medium: may use the file system, other local processes or localhost, but not the external network",
     "acceptance: acceptance tests that observe the project from the outside",
 ]
 
