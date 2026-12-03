@@ -254,3 +254,19 @@ def test_a_row_without_seven_columns_is_rejected(
     songs.write_text(f"{','.join(HEADER)}\n{line}\n", encoding="utf-8")
 
     reject([songs])
+
+
+def test_a_utf8_bom_before_the_header_is_accepted(
+    tmp_path: Path,
+    cwd: Path,
+    env: dict[str, str],
+) -> None:
+    """The BOM that spreadsheet software adds is not part of the header."""
+    songs = write_songs(tmp_path / "songs.csv", [row(FOUND_TITLE)])
+    songs.write_bytes(b"\xef\xbb\xbf" + songs.read_bytes())
+    output = cwd / "coverage.json"
+
+    code = main(["--songs", str(songs), "--output", str(output)], env=env, cwd=cwd)
+
+    assert code == 0
+    assert read_output(output)["found"] == 1

@@ -14,6 +14,7 @@ from tests.survey_support import (
     FOUND_TITLE_2,
     HIRAGANA,
     LYRICS,
+    MARKER,
     MISSING_TITLE,
     directory_env,
     make_source_dir,
@@ -137,7 +138,13 @@ def test_an_existing_json_is_replaced(
 
     main(["--songs", str(songs), "--output", str(output)], env=env, cwd=cwd)
 
-    assert read_output(output)["found"] == 1
+    assert read_output(output) == {
+        "source": "directory",
+        "total": 1,
+        "found": 1,
+        "rate": 1.0,
+        "not_found": [],
+    }
 
 
 def test_the_lyrics_cache_is_never_written(
@@ -152,3 +159,55 @@ def test_the_lyrics_cache_is_never_written(
     main(["--songs", str(songs), "--output", str(output)], env=env, cwd=cwd)
 
     assert not (cwd / ".cache").exists()
+
+
+def test_relative_paths_are_resolved_against_the_working_directory(
+    cwd: Path,
+    env: dict[str, str],
+) -> None:
+    """`--songs` and `--output` are read and written below the given `cwd`."""
+    write_songs(cwd / "songs.csv", [row(FOUND_TITLE)])
+
+    code = main(
+        ["--songs", "songs.csv", "--output", "out/coverage.json"],
+        env=env,
+        cwd=cwd,
+    )
+
+    assert code == 0
+    assert read_output(cwd / "out" / "coverage.json")["found"] == 1
+
+
+def test_no_lyrics_are_written_anywhere_when_the_cache_directory_is_moved(
+    tmp_path: Path,
+    cwd: Path,
+    env: dict[str, str],
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """With a cache location configured, still no file but the source holds lyrics."""
+    runner_temp = tmp_path / "runner"
+    runner_temp.mkdir()
+    songs = write_songs(tmp_path / "songs.csv", [row(FOUND_TITLE)])
+    output = tmp_path / "coverage.json"
+    moved_cache = {
+        "RUNNER_TEMP": str(runner_temp),
+        "SLW_LYRICS_CACHE_DIR": str(runner_temp / "cache"),
+    }
+
+    code = main(
+        ["--songs", str(songs), "--output", str(output)],
+        env=env | moved_cache,
+        cwd=cwd,
+    )
+
+    captured = capsys.readouterr()
+    source_dir = tmp_path / "source"
+    written = [
+        path
+        for path in tmp_path.rglob("*")
+        if path.is_file() and source_dir not in path.parents
+    ]
+    assert code == 0
+    assert {songs, output} <= set(written)  # the scan reaches what the run touched
+    assert [path for path in written if MARKER.encode() in path.read_bytes()] == []
+    assert MARKER not in captured.out + captured.err

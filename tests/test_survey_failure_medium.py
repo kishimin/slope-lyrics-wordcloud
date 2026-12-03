@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 from typing import TYPE_CHECKING
 
 import pytest
@@ -13,6 +14,7 @@ from tests.survey_support import (
     MARKER,
     directory_env,
     make_source_dir,
+    read_output,
     row,
     write_songs,
 )
@@ -120,13 +122,21 @@ def test_a_missing_song_list_is_a_usage_error(
 def test_a_song_list_that_is_not_utf8_is_a_usage_error(
     cwd: Path,
     env: dict[str, str],
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """A song list whose bytes are no UTF-8 ends with 2 and writes no report."""
-    (cwd / "songs.csv").write_bytes(b"\xff\xfe\x00")
+    """A song list that exists but is no UTF-8 ends with 2 and writes no report."""
+    songs = write_songs(cwd / "songs.csv", [row(FOUND_TITLE)])
+    control_argv = ["--songs", "songs.csv", "--output", "control.json"]
+    control = main(control_argv, env=env, cwd=cwd)
+    songs.write_bytes(b"\xff\xfe\x00")
+    capsys.readouterr()
 
     code = main(["--songs", "songs.csv", "--output", "coverage.json"], env=env, cwd=cwd)
 
+    assert control == 0  # the same file was found and read by its relative path
     assert code == EXIT_USAGE
+    message = "error: songs.csv could not be read as a UTF-8 CSV file\n"
+    assert capsys.readouterr().err == message
     assert not (cwd / "coverage.json").exists()
 
 
@@ -166,3 +176,51 @@ def test_a_report_that_cannot_be_written_ends_with_1_and_no_path_in_the_message(
     assert captured.err == "error: the report could not be written\n"
     assert list(cwd.iterdir()) == [output]
     assert list(output.iterdir()) == []
+
+
+class _ClosedPipe:
+    """A standard output whose reader has gone away."""
+
+    def write(self, _text: str) -> int:
+        raise BrokenPipeError
+
+
+def test_a_closed_standard_output_does_not_undo_a_written_report(
+    tmp_path: Path,
+    cwd: Path,
+    env: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The report is on disk before the summary is printed, so the run succeeded."""
+    songs = write_songs(tmp_path / "songs.csv", [row(FOUND_TITLE)])
+    output = cwd / "coverage.json"
+    monkeypatch.setattr(sys, "stdout", _ClosedPipe())
+
+    code = main(["--songs", str(songs), "--output", str(output)], env=env, cwd=cwd)
+
+    assert code == 0
+    assert read_output(output)["found"] == 1
+
+
+def test_an_os_error_that_is_not_about_the_report_is_not_reported_as_one(
+    tmp_path: Path,
+    cwd: Path,
+    env: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Only the writing of the report may be called a failure to write it."""
+    songs = write_songs(tmp_path / "songs.csv", [row(FOUND_TITLE)])
+
+    def refuse(*_args: object) -> None:
+        message = "settings path went wrong"
+        raise OSError(message)
+
+    monkeypatch.setattr("slope_lyrics_wordcloud.survey.load_settings", refuse)
+
+    # It is not converted, so a traceback names the real cause.
+    with pytest.raises(OSError, match="settings path went wrong"):
+        main(
+            ["--songs", str(songs), "--output", str(cwd / "coverage.json")],
+            env=env,
+            cwd=cwd,
+        )
