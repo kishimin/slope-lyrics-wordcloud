@@ -161,11 +161,19 @@ def test_a_cache_outside_the_runner_temp_is_rejected(
         # Clearing the runner temp itself would delete more than the cache.
         "itself": runner_temp,
     }
+    # An unset RUNNER_TEMP is another mistake than a cache that lies outside it.
+    messages = {
+        "outside": "must be a directory below RUNNER_TEMP",
+        "dot-dot": "must be a directory below RUNNER_TEMP",
+        "unset": "needs RUNNER_TEMP",
+        "empty": "needs RUNNER_TEMP",
+        "itself": "must be a directory below RUNNER_TEMP",
+    }
     env = {"SLW_LYRICS_CACHE_DIR": str(cache_dirs[case])}
     if case != "unset":
         env["RUNNER_TEMP"] = "" if case == "empty" else str(runner_temp)
 
-    with pytest.raises(UsageError):
+    with pytest.raises(UsageError, match=messages[case]):
         load_settings(env, cwd)
 
 
