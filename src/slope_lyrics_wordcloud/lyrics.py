@@ -17,6 +17,7 @@ import json
 import os
 import shutil
 import sys
+import tempfile
 import time
 from dataclasses import dataclass
 from http.client import HTTPException
@@ -215,6 +216,22 @@ class DirectorySource:
         return lyrics or None
 
 
+def _write_without_following(target: Path, data: bytes) -> None:
+    """Put the bytes at the target as a new regular file, never through a link."""
+    # Writing to the target itself would follow a symlink an entry was swapped for,
+    # and put lyrics in the file it points to, outside the cache. A new file made
+    # in the same directory is renamed over the target instead: the rename replaces
+    # a link rather than following it, and an interrupted write leaves no half file.
+    descriptor, temporary = tempfile.mkstemp(dir=target.parent, suffix=".tmp")
+    try:
+        with os.fdopen(descriptor, "wb") as handle:
+            handle.write(data)
+        Path(temporary).replace(target)
+    except BaseException:
+        Path(temporary).unlink(missing_ok=True)
+        raise
+
+
 class LyricsCache:
     """A directory holding fetched lyrics, the only place they may be kept."""
 
@@ -236,7 +253,7 @@ class LyricsCache:
             message = "the lyrics cannot be encoded as UTF-8"
             raise SourceError(message) from None
         self._directory.mkdir(parents=True, exist_ok=True)
-        (self._directory / f"{key}.txt").write_bytes(data)
+        _write_without_following(self._directory / f"{key}.txt", data)
 
     def clear(self) -> None:
         """Remove everything in the cache directory, keeping the directory."""
