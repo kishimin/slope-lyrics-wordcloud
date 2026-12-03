@@ -216,7 +216,7 @@ class DirectorySource:
         return lyrics or None
 
 
-def _write_without_following(target: Path, data: bytes) -> None:
+def write_atomically(target: Path, data: bytes) -> None:
     """Put the bytes at the target as a new regular file, never through a link."""
     # Writing to the target itself would follow a symlink an entry was swapped for,
     # and put lyrics in the file it points to, outside the cache. A new file made
@@ -253,7 +253,7 @@ class LyricsCache:
             message = "the lyrics cannot be encoded as UTF-8"
             raise SourceError(message) from None
         self._directory.mkdir(parents=True, exist_ok=True)
-        _write_without_following(self._directory / f"{key}.txt", data)
+        write_atomically(self._directory / f"{key}.txt", data)
 
     def clear(self) -> None:
         """Remove everything in the cache directory, keeping the directory."""
@@ -363,7 +363,7 @@ def build_source(settings: Settings) -> LyricsSource:
     return LrclibSource(settings.lrclib_url, transport=urlopen_transport)
 
 
-class _Parser(argparse.ArgumentParser):
+class UsageErrorParser(argparse.ArgumentParser):
     """An argument parser that reports mistakes as usage errors, not by exiting."""
 
     @override
@@ -372,9 +372,9 @@ class _Parser(argparse.ArgumentParser):
         raise UsageError(message)
 
 
-def _build_parser() -> _Parser:
+def _build_parser() -> UsageErrorParser:
     """Describe the command line."""
-    parser = _Parser(prog="python -m slope_lyrics_wordcloud.lyrics")
+    parser = UsageErrorParser(prog="python -m slope_lyrics_wordcloud.lyrics")
     commands = parser.add_subparsers(dest="command", required=True)
     fetch = commands.add_parser(COMMAND_FETCH, help="fetch lyrics into the cache")
     fetch.add_argument(
@@ -431,17 +431,17 @@ def main(
             cache = LyricsCache(settings.cache_dir)
             _fetch([(title, credit) for title, credit in pairs], settings, cache)
     except UsageError as error:
-        return _fail(error, EXIT_USAGE)
+        return fail(error, EXIT_USAGE)
     except SourceError as error:
-        return _fail(error, EXIT_FAILURE)
+        return fail(error, EXIT_FAILURE)
     except OSError:
         # Writing or clearing the cache failed. The OSError names the path of the
         # cache, so only a fixed message is reported.
-        return _fail("the cache could not be written or cleared", EXIT_FAILURE)
+        return fail("the cache could not be written or cleared", EXIT_FAILURE)
     return 0
 
 
-def _fail(error: object, code: int) -> int:
+def fail(error: object, code: int) -> int:
     """Report the error on stderr and return the exit code."""
     sys.stderr.write(f"error: {error}\n")
     return code

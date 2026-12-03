@@ -43,6 +43,12 @@ help = "Fetch lyrics into the cache or clear it. Takes the command and its argum
 cmd = "python -m slope_lyrics_wordcloud.lyrics"
 env = { PYTHONPATH = "src" }
 
+# Takes the options of the command: `poe survey --songs ... --output ...`.
+[tool.poe.tasks.survey]
+help = "Survey how many songs of the song lists a lyrics source has. Takes the command's arguments."
+cmd = "python -m slope_lyrics_wordcloud.survey"
+env = { PYTHONPATH = "src" }
+
 # The suppression check takes no directories: it walks the whole project, so a
 # file outside src, tests and acceptance cannot escape it.
 [tool.poe.tasks.lint]
