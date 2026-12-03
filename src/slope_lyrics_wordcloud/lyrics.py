@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import ipaddress
 import json
 import os
 import shutil
@@ -22,8 +23,8 @@ from http.client import HTTPException
 from pathlib import Path
 from typing import TYPE_CHECKING, NoReturn, Protocol, cast, override
 from urllib.error import HTTPError
-from urllib.parse import urlencode
-from urllib.request import Request, urlopen
+from urllib.parse import urlencode, urlsplit
+from urllib.request import ProxyHandler, Request, build_opener, urlopen
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
@@ -208,11 +209,37 @@ class LyricsCache:
                 child.unlink()
 
 
+def _is_loopback(url: str) -> bool:
+    """Tell whether the URL names this machine, which no proxy can reach for us."""
+    try:
+        host = urlsplit(url).hostname
+    except ValueError:
+        return False
+    if host is None:
+        return False
+    if host == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
+
+
 def urlopen_transport(url: str, headers: Mapping[str, str]) -> bytes:
     """GET the URL and return the body, failing without quoting an error body."""
     request = Request(url, headers=dict(headers))  # noqa: S310  # the URL is an operator setting
     try:
-        with urlopen(request, timeout=REQUEST_TIMEOUT_SECONDS) as response:  # noqa: S310  # the URL is an operator setting
+        if _is_loopback(url):
+            # The proxy settings of the machine, which urlopen would apply, are meant
+            # for the internet: a proxy cannot reach this machine's own loopback.
+            opener = build_opener(ProxyHandler({}))
+            response_context = opener.open(request, timeout=REQUEST_TIMEOUT_SECONDS)
+        else:
+            response_context = urlopen(  # noqa: S310  # the URL is an operator setting
+                request,
+                timeout=REQUEST_TIMEOUT_SECONDS,
+            )
+        with response_context as response:
             return response.read()
     except HTTPError as error:
         # The body of an error response may hold lyrics, so only the status is kept.
