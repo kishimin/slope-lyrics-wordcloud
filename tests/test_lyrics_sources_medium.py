@@ -12,6 +12,7 @@ import pytest
 from slope_lyrics_wordcloud.lyrics import (
     DirectorySource,
     SourceError,
+    main,
     urlopen_transport,
 )
 from tests.leak_checks import assert_raised_from_none_without_the_marker
@@ -26,7 +27,7 @@ MARKER = "QZXDUMMYMARKER"
 LYRICS = f"{MARKER} 青い傘が坂道を転がっていく\nまだ名前のない朝に"
 TITLE = "ダミーの曲"
 CREDIT = "日向坂46"
-SERVER_ERROR = 500
+EXIT_FAILURE = 1
 PROXY_VARIABLES = (
     "HTTP_PROXY",
     "http_proxy",
@@ -143,20 +144,44 @@ def test_a_loopback_request_is_not_sent_through_a_proxy(
     assert body == b"[]"
 
 
+@pytest.mark.parametrize("status", [404, 429, 500, 503])
 def test_the_transport_reports_an_http_error_without_the_body(
     server: tuple[Reply, str],
+    status: int,
 ) -> None:
     """An error status raises an error that names the status and not the body."""
     reply, url = server
-    reply.status = SERVER_ERROR
+    reply.status = status
     reply.body = f"server error {LYRICS}".encode()
 
     with pytest.raises(SourceError) as raised:
         urlopen_transport(url, {})
 
-    assert str(SERVER_ERROR) in str(raised.value)
+    assert str(status) in str(raised.value)
     # urllib's HTTPError keeps the response body open, so it must not be chained.
     assert_raised_from_none_without_the_marker(raised.value, MARKER)
+
+
+def test_a_404_from_the_source_ends_the_command_with_one_and_no_body(
+    server: tuple[Reply, str],
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """The command reports the status of an error answer and never its body."""
+    reply, url = server
+    reply.status = 404
+    reply.body = f"not found {LYRICS}".encode()
+    base_url = url.removesuffix("/api/search")
+    env = {"SLW_LYRICS_SOURCE": "lrclib", "SLW_LRCLIB_URL": base_url}
+
+    code = main(["fetch", "--song", TITLE, CREDIT], env=env, cwd=tmp_path)
+
+    captured = capsys.readouterr()
+    assert code == EXIT_FAILURE
+    assert captured.err.startswith("error:")
+    assert "404" in captured.err
+    assert MARKER not in captured.err
+    assert captured.out == ""
 
 
 def test_the_transport_reports_a_body_cut_short_without_quoting_it(
