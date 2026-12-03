@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from typing import TYPE_CHECKING
 
 import pytest
@@ -15,6 +16,7 @@ from slope_lyrics_wordcloud.lyrics import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
     from pathlib import Path
 
 pytestmark = pytest.mark.medium
@@ -28,6 +30,7 @@ MISSING = "存在しないダミーの曲"
 EMPTY = "歌詞が空のダミーの曲"
 BROKEN = "壊れたファイルのダミーの曲"
 CREDIT = "日向坂46"
+LONE_SURROGATE = "\ud800"
 
 
 @pytest.fixture
@@ -162,6 +165,35 @@ def test_an_unusable_source_ends_with_one_and_leaks_nothing(
     assert captured.err.startswith("error:")
     assert captured.out == ""
     assert MARKER not in captured.err
+
+
+def test_lyrics_that_cannot_be_written_as_utf8_end_with_one_and_leak_nothing(
+    cwd: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A lone surrogate in a JSON answer is an error line, not a traceback."""
+    # json.loads turns the escape "\ud800" into a lone surrogate, which has no UTF-8.
+    body = json.dumps([{"plainLyrics": f"{MARKER} {LONE_SURROGATE}"}]).encode()
+
+    def answer(_url: str, _headers: Mapping[str, str]) -> bytes:
+        return body
+
+    source = LrclibSource("http://lrclib.test", transport=answer)
+    monkeypatch.setattr(
+        "slope_lyrics_wordcloud.lyrics.build_source",
+        lambda _settings: source,
+    )
+
+    code = main(["fetch", "--song", FOUND, CREDIT], env={}, cwd=cwd)
+
+    captured = capsys.readouterr()
+    assert code == EXIT_FAILURE
+    assert captured.err.startswith("error:")
+    assert captured.out == ""
+    assert MARKER not in captured.err
+    assert LONE_SURROGATE not in captured.err
+    assert list(cwd.rglob("*")) == []
 
 
 def test_clear_cache_removes_the_cached_lyrics_quietly(
