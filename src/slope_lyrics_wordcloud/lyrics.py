@@ -13,6 +13,8 @@ from __future__ import annotations
 import json
 import sys
 import time
+from dataclasses import dataclass
+from pathlib import Path
 from typing import TYPE_CHECKING, Protocol, cast
 from urllib.error import HTTPError
 from urllib.parse import urlencode
@@ -20,7 +22,6 @@ from urllib.request import Request, urlopen
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
-    from pathlib import Path
 
 EXIT_FAILURE = 1
 
@@ -30,11 +31,67 @@ USER_AGENT = (
 MIN_REQUEST_INTERVAL_SECONDS = 1.0
 REQUEST_TIMEOUT_SECONDS = 30.0
 
+SOURCE_LRCLIB = "lrclib"
+SOURCE_DIRECTORY = "directory"
+SOURCES = (SOURCE_LRCLIB, SOURCE_DIRECTORY)
+DEFAULT_LRCLIB_URL = "https://lrclib.net"
+DEFAULT_CACHE_DIR = Path(".cache") / "lyrics"
+
 type Transport = Callable[[str, Mapping[str, str]], bytes]
 
 
 class SourceError(Exception):
     """A source answered in a way that cannot be used."""
+
+
+class UsageError(Exception):
+    """The settings or the arguments are wrong."""
+
+
+@dataclass(frozen=True)
+class Settings:
+    """The settings of one run, read from the environment."""
+
+    source: str
+    source_dir: Path | None
+    lrclib_url: str
+    cache_dir: Path
+
+
+def load_settings(env: Mapping[str, str], cwd: Path) -> Settings:
+    """Read the settings, treating an empty value as unset."""
+    source = env.get("SLW_LYRICS_SOURCE") or SOURCE_LRCLIB
+    if source not in SOURCES:
+        message = f"SLW_LYRICS_SOURCE must be one of {', '.join(SOURCES)}"
+        raise UsageError(message)
+    source_dir_setting = env.get("SLW_LYRICS_SOURCE_DIR")
+    if source == SOURCE_DIRECTORY and not source_dir_setting:
+        message = "SLW_LYRICS_SOURCE_DIR is required for the directory source"
+        raise UsageError(message)
+    return Settings(
+        source=source,
+        source_dir=cwd / source_dir_setting if source_dir_setting else None,
+        lrclib_url=env.get("SLW_LRCLIB_URL") or DEFAULT_LRCLIB_URL,
+        cache_dir=_cache_dir(env, cwd),
+    )
+
+
+def _cache_dir(env: Mapping[str, str], cwd: Path) -> Path:
+    """Resolve the cache location, which may only be moved below $RUNNER_TEMP."""
+    cache_setting = env.get("SLW_LYRICS_CACHE_DIR")
+    if not cache_setting:
+        return (cwd / DEFAULT_CACHE_DIR).resolve()
+    runner_temp_setting = env.get("RUNNER_TEMP")
+    if not runner_temp_setting:
+        message = "SLW_LYRICS_CACHE_DIR needs RUNNER_TEMP to be set"
+        raise UsageError(message)
+    runner_temp = (cwd / runner_temp_setting).resolve()
+    cache_dir = (cwd / cache_setting).resolve()
+    # The runner temp itself is refused: clearing it would delete more than the cache.
+    if runner_temp not in cache_dir.parents:
+        message = "SLW_LYRICS_CACHE_DIR must be a directory below RUNNER_TEMP"
+        raise UsageError(message)
+    return cache_dir
 
 
 class LyricsSource(Protocol):
