@@ -70,6 +70,19 @@ class Settings:
     cache_dir: Path
 
 
+def _check_lrclib_url(url: str) -> None:
+    """Refuse a URL that is not http or https with a host, without quoting it."""
+    try:
+        parts = urlsplit(url)
+    except ValueError:
+        usable = False
+    else:
+        usable = parts.scheme in ("http", "https") and bool(parts.netloc)
+    if not usable:
+        message = "SLW_LRCLIB_URL must be an http or https URL with a host"
+        raise UsageError(message)
+
+
 def load_settings(env: Mapping[str, str], cwd: Path) -> Settings:
     """Read the settings, treating an empty value as unset."""
     source = env.get("SLW_LYRICS_SOURCE") or SOURCE_LRCLIB
@@ -80,10 +93,12 @@ def load_settings(env: Mapping[str, str], cwd: Path) -> Settings:
     if source == SOURCE_DIRECTORY and not source_dir_setting:
         message = "SLW_LYRICS_SOURCE_DIR is required for the directory source"
         raise UsageError(message)
+    lrclib_url = env.get("SLW_LRCLIB_URL") or DEFAULT_LRCLIB_URL
+    _check_lrclib_url(lrclib_url)
     return Settings(
         source=source,
         source_dir=cwd / source_dir_setting if source_dir_setting else None,
-        lrclib_url=env.get("SLW_LRCLIB_URL") or DEFAULT_LRCLIB_URL,
+        lrclib_url=lrclib_url,
         cache_dir=_cache_dir(env, cwd),
     )
 
@@ -227,8 +242,8 @@ def _is_loopback(url: str) -> bool:
 
 def urlopen_transport(url: str, headers: Mapping[str, str]) -> bytes:
     """GET the URL and return the body, failing without quoting an error body."""
-    request = Request(url, headers=dict(headers))  # noqa: S310  # the URL is an operator setting
     try:
+        request = Request(url, headers=dict(headers))  # noqa: S310  # the URL is an operator setting
         if _is_loopback(url):
             # The proxy settings of the machine, which urlopen would apply, are meant
             # for the internet: a proxy cannot reach this machine's own loopback.
@@ -248,6 +263,10 @@ def urlopen_transport(url: str, headers: Mapping[str, str]) -> bytes:
     except (OSError, HTTPException):
         # A body that ends early raises IncompleteRead, which is no OSError.
         message = "the source could not be reached"
+        raise SourceError(message) from None
+    except ValueError:
+        # urllib's message repeats the URL, which may hold a credential.
+        message = "the source URL cannot be opened"
         raise SourceError(message) from None
 
 
