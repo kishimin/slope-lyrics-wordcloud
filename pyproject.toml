@@ -37,6 +37,12 @@ test-small = "pytest -m small"
 test-medium = "pytest -m medium"
 test-acceptance = "pytest -m acceptance"
 
+# Arguments after the task name go to the command: `poe lyrics fetch --song ...`.
+[tool.poe.tasks.lyrics]
+help = "Fetch lyrics into the cache or clear it. Takes the command and its arguments."
+cmd = "python -m slope_lyrics_wordcloud.lyrics"
+env = { PYTHONPATH = "src" }
+
 # The suppression check takes no directories: it walks the whole project, so a
 # file outside src, tests and acceptance cannot escape it.
 [tool.poe.tasks.lint]
