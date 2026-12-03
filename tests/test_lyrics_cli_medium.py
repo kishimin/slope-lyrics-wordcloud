@@ -180,9 +180,13 @@ def test_lyrics_that_cannot_be_written_as_utf8_end_with_one_and_leak_nothing(
         return body
 
     source = LrclibSource("http://lrclib.test", transport=answer)
+
+    def build_the_source(_settings: Settings) -> LrclibSource:
+        return source
+
     monkeypatch.setattr(
         "slope_lyrics_wordcloud.lyrics.build_source",
-        lambda _settings: source,
+        build_the_source,
     )
 
     code = main(["fetch", "--song", FOUND, CREDIT], env={}, cwd=cwd)
