@@ -224,18 +224,25 @@ def test_clear_cache_with_a_cache_outside_the_runner_temp_is_a_usage_error(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     """The same cache rule holds for clear-cache, and nothing is deleted."""
+    # RUNNER_TEMP is set, so the cache alone is what lies outside it.
+    runner_temp = tmp_path / "runner-temp"
+    runner_temp.mkdir()
     elsewhere = tmp_path / "elsewhere"
     elsewhere.mkdir()
     (elsewhere / "keep.txt").write_text("keep", encoding="utf-8")
 
     code = main(
         ["clear-cache"],
-        env={"SLW_LYRICS_CACHE_DIR": str(elsewhere)},
+        env={
+            "RUNNER_TEMP": str(runner_temp),
+            "SLW_LYRICS_CACHE_DIR": str(elsewhere),
+        },
         cwd=cwd,
     )
 
     assert code == EXIT_USAGE
-    assert capsys.readouterr().err.startswith("error:")
+    # The message of the "outside" rule, not the one for an unset RUNNER_TEMP.
+    assert "must be a directory below RUNNER_TEMP" in capsys.readouterr().err
     assert (elsewhere / "keep.txt").exists()
 
 
