@@ -358,12 +358,16 @@ def main(
     """Run the command and return its exit code."""
     try:
         args = _build_parser().parse_args(sys.argv[1:] if argv is None else argv)
-        settings = load_settings(os.environ if env is None else env, cwd or Path.cwd())
-        cache = LyricsCache(settings.cache_dir)
+        environment = os.environ if env is None else env
+        directory = cwd or Path.cwd()
         if args.command == COMMAND_CLEAR_CACHE:
-            cache.clear()
+            # Only the cache location counts here: a source setting left behind
+            # must not stand in the way of deleting the lyrics.
+            LyricsCache(_cache_dir(environment, directory)).clear()
         else:
+            settings = load_settings(environment, directory)
             pairs = cast("list[list[str]]", args.song)
+            cache = LyricsCache(settings.cache_dir)
             _fetch([(title, credit) for title, credit in pairs], settings, cache)
     except UsageError as error:
         return _fail(error, EXIT_USAGE)
