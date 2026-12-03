@@ -30,6 +30,10 @@ def run_poe_lyrics(
         name: value for name, value in os.environ.items() if not name.startswith("SLW_")
     }
     env.update(extra_env)
+    # The `python` that the task runs is the first one on PATH, which must be the
+    # interpreter of this test and not another one that happens to come first.
+    interpreter_dir = str(Path(sys.executable).parent)
+    env["PATH"] = os.pathsep.join([interpreter_dir, env.get("PATH", "")])
     env["PYTHONIOENCODING"] = "utf-8"
     return subprocess.run(  # noqa: S603  # fixed interpreter and module, dummy arguments
         [
@@ -80,4 +84,9 @@ def test_poe_lyrics_passes_its_arguments_to_the_module(tmp_path: Path) -> None:
 
     assert result.returncode == EXIT_USAGE
     # poe may print its own banner first, so look at the module's line, not the start.
-    assert any(line.startswith("error:") for line in result.stderr.splitlines())
+    # The credit rule is what rejects the song: if the arguments were dropped, the
+    # parser would complain about a missing argument with another message.
+    assert any(
+        line.startswith("error: the credit must be one of")
+        for line in result.stderr.splitlines()
+    )
