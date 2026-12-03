@@ -80,12 +80,15 @@ def test_a_source_that_fails_creates_no_report(
 
 
 @pytest.mark.parametrize(
-    "argv",
+    ("argv", "reason"),
     [
-        [],
-        ["--output", "coverage.json"],
-        ["--songs", "songs.csv"],
-        ["--songs", "songs.csv", "--output", "coverage.json", "--unknown"],
+        ([], "required: --songs, --output"),
+        (["--output", "coverage.json"], "required: --songs"),
+        (["--songs", "songs.csv"], "required: --output"),
+        (
+            ["--songs", "songs.csv", "--output", "coverage.json", "--unknown"],
+            "unrecognized arguments: --unknown",
+        ),
     ],
     ids=["no-arguments", "no-songs", "no-output", "unknown-option"],
 )
@@ -94,13 +97,18 @@ def test_wrong_arguments_are_a_usage_error(
     env: dict[str, str],
     capsys: pytest.CaptureFixture[str],
     argv: list[str],
+    reason: str,
 ) -> None:
     """A missing or unknown argument ends with 2 and a one-line message."""
+    # A readable song list, so that only the arguments can be what is wrong.
+    write_songs(cwd / "songs.csv", [row(FOUND_TITLE)])
+
     code = main(argv, env=env, cwd=cwd)
 
     captured = capsys.readouterr()
     assert code == EXIT_USAGE
     assert captured.err.startswith("error: ")
+    assert reason in captured.err
     assert not (cwd / "coverage.json").exists()
 
 
