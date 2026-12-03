@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import traceback
 from typing import TYPE_CHECKING
 from urllib.parse import parse_qs, urlparse
 
@@ -156,9 +157,8 @@ def test_a_body_that_is_not_json_is_rejected_without_quoting_it() -> None:
     with pytest.raises(SourceError) as raised:
         source.fetch(TITLE, CREDIT)
 
-    assert MARKER not in str(raised.value)
-    assert raised.value.__cause__ is None
-    assert raised.value.__suppress_context__
+    # The traceback is what an operator sees, and it prints chained errors too.
+    assert MARKER not in "".join(traceback.format_exception(raised.value))
 
 
 def test_json_that_is_not_a_list_of_results_is_rejected_without_quoting_it() -> None:

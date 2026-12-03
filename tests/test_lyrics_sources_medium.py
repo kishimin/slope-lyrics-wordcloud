@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import socket
 import threading
+import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import TYPE_CHECKING, ClassVar, override
 
@@ -96,17 +97,19 @@ def test_the_transport_reports_an_http_error_without_the_body(
         urlopen_transport(url, {})
 
     assert str(SERVER_ERROR) in str(raised.value)
-    assert MARKER not in str(raised.value)
+    assert MARKER not in "".join(traceback.format_exception(raised.value))
 
 
 def test_the_transport_reports_an_unreachable_server() -> None:
     """A refused connection is an error of the source, not a crash."""
+    # The probe stays bound but never listens, so nothing else can take the port
+    # and the connection is refused for as long as the call runs.
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
         port = probe.getsockname()[1]
 
-    with pytest.raises(SourceError):
-        urlopen_transport(f"http://127.0.0.1:{port}/api/search", {})
+        with pytest.raises(SourceError):
+            urlopen_transport(f"http://127.0.0.1:{port}/api/search", {})
 
 
 def write_song(root: Path, credit: str, title: str, content: bytes) -> None:
@@ -172,6 +175,5 @@ def test_a_file_that_is_not_utf8_is_rejected_without_quoting_it(
     with pytest.raises(SourceError) as raised:
         DirectorySource(tmp_path).fetch(TITLE, CREDIT)
 
-    assert MARKER not in str(raised.value)
-    assert raised.value.__cause__ is None
-    assert raised.value.__suppress_context__
+    # The traceback is what an operator sees, and it prints chained errors too.
+    assert MARKER not in "".join(traceback.format_exception(raised.value))
