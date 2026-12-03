@@ -18,6 +18,7 @@ import shutil
 import sys
 import time
 from dataclasses import dataclass
+from http.client import HTTPException
 from pathlib import Path
 from typing import TYPE_CHECKING, NoReturn, Protocol, cast, override
 from urllib.error import HTTPError
@@ -208,7 +209,8 @@ def urlopen_transport(url: str, headers: Mapping[str, str]) -> bytes:
         # The body of an error response may hold lyrics, so only the status is kept.
         message = f"the source answered with HTTP status {error.code}"
         raise SourceError(message) from None
-    except OSError:
+    except (OSError, HTTPException):
+        # A body that ends early raises IncompleteRead, which is no OSError.
         message = "the source could not be reached"
         raise SourceError(message) from None
 
