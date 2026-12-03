@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import socket
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import TYPE_CHECKING, ClassVar, override
 
@@ -37,6 +38,9 @@ PROXY_VARIABLES = (
     "all_proxy",
 )
 LOOPBACK_HOSTS = "127.0.0.1,localhost"
+# A body of this many bytes arrives over TRICKLE_BYTES * TRICKLE_INTERVAL_SECONDS.
+TRICKLE_BYTES = 100
+TRICKLE_INTERVAL_SECONDS = 0.05
 
 
 class Reply:
@@ -196,6 +200,58 @@ def test_the_transport_reports_a_body_cut_short_without_quoting_it(
         urlopen_transport(url, {})
 
     # IncompleteRead keeps the bytes read so far in .partial, so it must not be chained.
+    assert_raised_from_none_without_the_marker(raised.value, MARKER)
+
+
+class TrickleHandler(BaseHTTPRequestHandler):
+    """Announce a body and send it one byte at a time, never going quiet."""
+
+    @override
+    def log_message(self, format: str, *args: object) -> None:
+        """Keep the server quiet."""
+
+    def do_GET(self) -> None:
+        """Send a byte every TRICKLE_INTERVAL_SECONDS until the client hangs up."""
+        self.send_response(200)
+        self.send_header("Content-Length", str(TRICKLE_BYTES))
+        self.end_headers()
+        data = MARKER.encode()
+        try:
+            for index in range(TRICKLE_BYTES):
+                self.wfile.write(data[index % len(data) :][:1])
+                time.sleep(TRICKLE_INTERVAL_SECONDS)
+        except OSError:
+            return
+
+
+@pytest.fixture
+def trickle_server(monkeypatch: pytest.MonkeyPatch) -> Iterator[str]:
+    """Serve a body that takes TRICKLE_BYTES * TRICKLE_INTERVAL_SECONDS to arrive."""
+    bypass_proxies_for_loopback(monkeypatch)
+    httpd = ThreadingHTTPServer(("127.0.0.1", 0), TrickleHandler)
+    thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield f"http://127.0.0.1:{httpd.server_address[1]}/api/search"
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
+
+
+def test_the_transport_gives_up_on_a_body_that_trickles_past_the_deadline(
+    trickle_server: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The cutoff covers the whole answer, not each wait for the next bytes."""
+    # Every byte arrives well inside the per-read wait, so only a deadline over the
+    # whole request can stop this answer, which takes 5 s against a 0.3 s cutoff.
+    monkeypatch.setattr("slope_lyrics_wordcloud.lyrics.REQUEST_TIMEOUT_SECONDS", 0.3)
+    started = time.monotonic()
+
+    with pytest.raises(SourceError) as raised:
+        urlopen_transport(trickle_server, {})
+
+    assert time.monotonic() - started < TRICKLE_BYTES * TRICKLE_INTERVAL_SECONDS / 2
     assert_raised_from_none_without_the_marker(raised.value, MARKER)
 
 
