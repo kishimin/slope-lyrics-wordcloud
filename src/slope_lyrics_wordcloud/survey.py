@@ -8,6 +8,7 @@ they are neither cached nor written to the report or to the standard output.
 
 from __future__ import annotations
 
+import contextlib
 import csv
 import json
 import os
@@ -125,7 +126,8 @@ def _build_parser() -> UsageErrorParser:
 def _read_song_list(path: Path) -> list[Song]:
     """Read and check one song list, which holds the songs of a single credit."""
     try:
-        with path.open(encoding="utf-8", newline="") as file:
+        # utf-8-sig drops the BOM that spreadsheet software puts before the header.
+        with path.open(encoding="utf-8-sig", newline="") as file:
             lines = list(csv.reader(file))
     except (OSError, UnicodeDecodeError, csv.Error):
         # Their messages may name the path or quote the file, so none is chained.
@@ -196,19 +198,26 @@ def main(
             "not_found": not_found,
         }
         output = directory / cast("str", args.output)
-        output.parent.mkdir(parents=True, exist_ok=True)
         text = json.dumps(report, ensure_ascii=False) + "\n"
-        write_atomically(output, text.encode("utf-8"))
-        sys.stdout.write(
-            f"total={total} found={found} not-found={len(not_found)}\n",
-        )
+        try:
+            output.parent.mkdir(parents=True, exist_ok=True)
+            write_atomically(output, text.encode("utf-8"))
+        except OSError:
+            # The OSError names the path of the report, so only a fixed message is
+            # kept. Only these two calls are caught: an OSError from the settings
+            # or the paths above would otherwise be blamed on the report.
+            return fail("the report could not be written", EXIT_FAILURE)
+        # The report is already on disk, so a standard output that cannot be
+        # written (a closed pipe) must not turn the run into "not written".
+        # The summary only repeats the counts of the report, so it is dropped.
+        with contextlib.suppress(OSError):
+            sys.stdout.write(
+                f"total={total} found={found} not-found={len(not_found)}\n",
+            )
     except UsageError as error:
         return fail(error, EXIT_USAGE)
     except SourceError as error:
         return fail(error, EXIT_FAILURE)
-    except OSError:
-        # The OSError names the path of the report, so only a fixed message is kept.
-        return fail("the report could not be written", EXIT_FAILURE)
     return 0
 
 
