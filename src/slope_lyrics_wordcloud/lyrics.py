@@ -10,22 +10,30 @@ might.
 
 from __future__ import annotations
 
+import argparse
 import hashlib
 import json
+import os
 import shutil
 import sys
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Protocol, cast
+from typing import TYPE_CHECKING, NoReturn, Protocol, cast, override
 from urllib.error import HTTPError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping
+    from collections.abc import Callable, Mapping, Sequence
 
 EXIT_FAILURE = 1
+EXIT_USAGE = 2
+
+COMMAND_FETCH = "fetch"
+COMMAND_CLEAR_CACHE = "clear-cache"
+# The credits of docs/design.md, "グループと名義".
+CREDITS = ("乃木坂46", "欅坂46", "櫻坂46", "けやき坂46", "日向坂46")
 
 USER_AGENT = (
     "slope-lyrics-wordcloud (https://github.com/kishimin/slope-lyrics-wordcloud)"
@@ -225,11 +233,88 @@ def _first_lyrics(body: bytes) -> str | None:
     return None
 
 
-def main(argv: list[str] | None = None) -> int:
+def build_source(settings: Settings) -> LyricsSource:
+    """Create the source the settings select."""
+    source_dir = settings.source_dir
+    if settings.source == SOURCE_DIRECTORY and source_dir is not None:
+        return DirectorySource(source_dir)
+    return LrclibSource(settings.lrclib_url, transport=urlopen_transport)
+
+
+class _Parser(argparse.ArgumentParser):
+    """An argument parser that reports mistakes as usage errors, not by exiting."""
+
+    @override
+    def error(self, message: str) -> NoReturn:
+        """Raise instead of printing a usage text and exiting."""
+        raise UsageError(message)
+
+
+def _build_parser() -> _Parser:
+    """Describe the command line."""
+    parser = _Parser(prog="python -m slope_lyrics_wordcloud.lyrics")
+    commands = parser.add_subparsers(dest="command", required=True)
+    fetch = commands.add_parser(COMMAND_FETCH, help="fetch lyrics into the cache")
+    fetch.add_argument(
+        "--song",
+        nargs=2,
+        action="append",
+        required=True,
+        metavar=("TITLE", "CREDIT"),
+        help="a song to fetch; repeatable",
+    )
+    commands.add_parser(COMMAND_CLEAR_CACHE, help="delete everything in the cache")
+    return parser
+
+
+def _fetch(
+    songs: list[tuple[str, str]],
+    settings: Settings,
+    cache: LyricsCache,
+) -> None:
+    """Fetch every song into the cache and print how many were found."""
+    for _, credit in songs:
+        if credit not in CREDITS:
+            message = f"the credit must be one of {', '.join(CREDITS)}"
+            raise UsageError(message)
+    source = build_source(settings)
+    found = 0
+    for title, credit in songs:
+        lyrics = source.fetch(title, credit)
+        if lyrics is None:
+            continue
+        cache.store(title, credit, lyrics)
+        found += 1
+    sys.stdout.write(f"found={found} not-found={len(songs) - found}\n")
+
+
+def main(
+    argv: Sequence[str] | None = None,
+    *,
+    env: Mapping[str, str] | None = None,
+    cwd: Path | None = None,
+) -> int:
     """Run the command and return its exit code."""
-    del argv
-    sys.stderr.write("error: the lyrics command is not implemented yet\n")
-    return EXIT_FAILURE
+    try:
+        args = _build_parser().parse_args(sys.argv[1:] if argv is None else argv)
+        settings = load_settings(os.environ if env is None else env, cwd or Path.cwd())
+        cache = LyricsCache(settings.cache_dir)
+        if args.command == COMMAND_CLEAR_CACHE:
+            cache.clear()
+        else:
+            pairs = cast("list[list[str]]", args.song)
+            _fetch([(title, credit) for title, credit in pairs], settings, cache)
+    except UsageError as error:
+        return _fail(error, EXIT_USAGE)
+    except SourceError as error:
+        return _fail(error, EXIT_FAILURE)
+    return 0
+
+
+def _fail(error: Exception, code: int) -> int:
+    """Report the error on stderr and return the exit code."""
+    sys.stderr.write(f"error: {error}\n")
+    return code
 
 
 if __name__ == "__main__":
