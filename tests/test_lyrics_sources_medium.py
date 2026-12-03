@@ -126,6 +126,13 @@ def test_the_directory_source_reads_the_file_of_the_title_and_credit(
     assert DirectorySource(tmp_path).fetch(TITLE, CREDIT) == LYRICS
 
 
+def test_windows_line_endings_in_a_file_read_as_newlines(tmp_path: Path) -> None:
+    """A file saved with CRLF gives the same text as one saved with LF."""
+    write_song(tmp_path, CREDIT, TITLE, b"first line\r\nsecond line\r\n")
+
+    assert DirectorySource(tmp_path).fetch(TITLE, CREDIT) == "first line\nsecond line\n"
+
+
 def test_a_missing_file_means_not_found(tmp_path: Path) -> None:
     """No file for the song is not an error."""
     assert DirectorySource(tmp_path).fetch(TITLE, CREDIT) is None
