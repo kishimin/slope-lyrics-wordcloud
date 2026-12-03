@@ -185,8 +185,17 @@ class LyricsCache:
         """Write the lyrics as UTF-8 bytes into a file named after a hash."""
         # A hash instead of the title: titles may hold path separators.
         key = hashlib.sha256(f"{credit}\0{title}".encode()).hexdigest()
+        # Encoding comes first so that a failure leaves nothing on disk. Any source
+        # can hand over text without a UTF-8 form, such as a lone surrogate that a
+        # JSON escape decodes to, so the check sits here, where every source ends up.
+        try:
+            data = lyrics.encode("utf-8")
+        except UnicodeEncodeError:
+            # Chaining the encode error would print the character in a traceback.
+            message = "the lyrics cannot be encoded as UTF-8"
+            raise SourceError(message) from None
         self._directory.mkdir(parents=True, exist_ok=True)
-        (self._directory / f"{key}.txt").write_bytes(lyrics.encode("utf-8"))
+        (self._directory / f"{key}.txt").write_bytes(data)
 
     def clear(self) -> None:
         """Remove everything in the cache directory, keeping the directory."""
