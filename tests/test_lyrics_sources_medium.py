@@ -80,9 +80,8 @@ def bypass_proxies_for_loopback(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture
-def server(monkeypatch: pytest.MonkeyPatch) -> Iterator[tuple[Reply, str]]:
-    """Serve the prepared reply on a free local port."""
-    bypass_proxies_for_loopback(monkeypatch)
+def loopback_server() -> Iterator[tuple[Reply, str]]:
+    """Serve the prepared reply on a free local port, leaving the proxy settings."""
     reply = Reply()
     handler = type("BoundReplyHandler", (ReplyHandler,), {"reply": reply})
     httpd = ThreadingHTTPServer(("127.0.0.1", 0), handler)
@@ -93,6 +92,16 @@ def server(monkeypatch: pytest.MonkeyPatch) -> Iterator[tuple[Reply, str]]:
     finally:
         httpd.shutdown()
         httpd.server_close()
+
+
+@pytest.fixture
+def server(
+    monkeypatch: pytest.MonkeyPatch,
+    loopback_server: tuple[Reply, str],
+) -> tuple[Reply, str]:
+    """Serve the prepared reply without a proxy of the machine in the way."""
+    bypass_proxies_for_loopback(monkeypatch)
+    return loopback_server
 
 
 def test_the_transport_returns_the_body_and_sends_the_headers(
@@ -106,6 +115,32 @@ def test_the_transport_returns_the_body_and_sends_the_headers(
 
     assert body == b"[]"
     assert reply.user_agents == ["dummy-agent"]
+
+
+@pytest.mark.parametrize("host", ["127.0.0.1", "localhost"])
+def test_a_loopback_request_is_not_sent_through_a_proxy(
+    loopback_server: tuple[Reply, str],
+    monkeypatch: pytest.MonkeyPatch,
+    host: str,
+) -> None:
+    """A proxy in the environment must not carry requests to the local machine."""
+    reply, url = loopback_server
+    reply.body = b"[]"
+    # urlopen reads the proxy settings once and keeps its opener, so an earlier
+    # test would otherwise decide what this one sees.
+    monkeypatch.setattr("urllib.request._opener", None)
+    for name in ("NO_PROXY", "no_proxy"):
+        monkeypatch.delenv(name, raising=False)
+    # The probe stays bound but never listens, so a request sent to the proxy fails.
+    with socket.socket() as dead_proxy:
+        dead_proxy.bind(("127.0.0.1", 0))
+        proxy_url = f"http://127.0.0.1:{dead_proxy.getsockname()[1]}"
+        for name in PROXY_VARIABLES:
+            monkeypatch.setenv(name, proxy_url)
+
+        body = urlopen_transport(url.replace("127.0.0.1", host), {})
+
+    assert body == b"[]"
 
 
 def test_the_transport_reports_an_http_error_without_the_body(
