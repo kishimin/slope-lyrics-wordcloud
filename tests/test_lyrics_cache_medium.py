@@ -13,9 +13,10 @@ if TYPE_CHECKING:
 
 pytestmark = pytest.mark.medium
 
+MARKER = "QZXDUMMYMARKER"
 TITLE = "ダミーの曲"
 CREDIT = "日向坂46"
-LYRICS = "QZXDUMMYMARKER 青い傘が坂道を転がっていく\r\nまだ名前のない朝に"
+LYRICS = f"{MARKER} 青い傘が坂道を転がっていく\r\n{MARKER} まだ名前のない朝に"
 
 
 def files_under(directory: Path) -> list[Path]:

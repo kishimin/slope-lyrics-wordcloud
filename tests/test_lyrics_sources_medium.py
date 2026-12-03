@@ -24,7 +24,7 @@ if TYPE_CHECKING:
 pytestmark = pytest.mark.medium
 
 MARKER = "QZXDUMMYMARKER"
-LYRICS = f"{MARKER} 青い傘が坂道を転がっていく\nまだ名前のない朝に"
+LYRICS = f"{MARKER} 青い傘が坂道を転がっていく\n{MARKER} まだ名前のない朝に"
 TITLE = "ダミーの曲"
 CREDIT = "日向坂46"
 EXIT_FAILURE = 1
@@ -248,9 +248,11 @@ def test_the_directory_source_reads_the_file_of_the_title_and_credit(
 
 def test_windows_line_endings_in_a_file_read_as_newlines(tmp_path: Path) -> None:
     """A file saved with CRLF gives the same text as one saved with LF."""
-    write_song(tmp_path, CREDIT, TITLE, b"first line\r\nsecond line\r\n")
+    crlf = f"{MARKER} first line\r\n{MARKER} second line\r\n"
+    write_song(tmp_path, CREDIT, TITLE, crlf.encode())
 
-    assert DirectorySource(tmp_path).fetch(TITLE, CREDIT) == "first line\nsecond line\n"
+    lf = f"{MARKER} first line\n{MARKER} second line\n"
+    assert DirectorySource(tmp_path).fetch(TITLE, CREDIT) == lf
 
 
 def test_a_missing_file_means_not_found(tmp_path: Path) -> None:
