@@ -103,11 +103,29 @@ def load_settings(env: Mapping[str, str], cwd: Path) -> Settings:
     )
 
 
+def _default_cache_dir(cwd: Path) -> Path:
+    """Resolve `.cache/lyrics` below the working directory, refusing a redirect."""
+    # A symlink at `.cache` or `.cache/lyrics` would make another directory the
+    # cache root, and clear-cache would empty it. The working directory itself may
+    # be reached through a link, so it is resolved on both sides of the comparison.
+    location = cwd / DEFAULT_CACHE_DIR
+    resolved = location.resolve()
+    redirected = (
+        location.is_symlink()
+        or location.parent.is_symlink()
+        or resolved != cwd.resolve() / DEFAULT_CACHE_DIR
+    )
+    if redirected:
+        message = "the default cache .cache/lyrics must not be a symlink"
+        raise UsageError(message)
+    return resolved
+
+
 def _cache_dir(env: Mapping[str, str], cwd: Path) -> Path:
     """Resolve the cache location, which may only be moved below $RUNNER_TEMP."""
     cache_setting = env.get("SLW_LYRICS_CACHE_DIR")
     if not cache_setting:
-        return (cwd / DEFAULT_CACHE_DIR).resolve()
+        return _default_cache_dir(cwd)
     runner_temp_setting = env.get("RUNNER_TEMP")
     if not runner_temp_setting:
         message = "SLW_LYRICS_CACHE_DIR needs RUNNER_TEMP to be set"
