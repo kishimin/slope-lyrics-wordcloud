@@ -211,8 +211,11 @@ def test_the_lyrics_cache_is_never_written(
     songs = write_songs(tmp_path / "songs.csv", [row(FOUND_TITLE)])
     output = tmp_path / "coverage.json"
 
-    main(["--songs", str(songs), "--output", str(output)], env=env, cwd=cwd)
+    code = main(["--songs", str(songs), "--output", str(output)], env=env, cwd=cwd)
 
+    # A run that failed to reach the source would also leave no cache behind.
+    assert code == 0
+    assert read_output(output)["found"] == 1
     assert not (cwd / ".cache").exists()
 
 
