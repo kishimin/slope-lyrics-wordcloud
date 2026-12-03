@@ -1,0 +1,170 @@
+"""Medium tests of the lyrics sources that touch the file system or a local server."""
+
+from __future__ import annotations
+
+import socket
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import TYPE_CHECKING, ClassVar, override
+
+import pytest
+
+from slope_lyrics_wordcloud.lyrics import (
+    DirectorySource,
+    SourceError,
+    urlopen_transport,
+)
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
+    from pathlib import Path
+
+pytestmark = pytest.mark.medium
+
+MARKER = "QZXDUMMYMARKER"
+LYRICS = f"{MARKER} 青い傘が坂道を転がっていく\nまだ名前のない朝に"
+TITLE = "ダミーの曲"
+CREDIT = "日向坂46"
+SERVER_ERROR = 500
+
+
+class Reply:
+    """What the local server answers with, and what it was asked."""
+
+    def __init__(self) -> None:
+        """Answer 200 with an empty body until told otherwise."""
+        self.status = 200
+        self.body = b""
+        self.user_agents: list[str] = []
+
+
+class ReplyHandler(BaseHTTPRequestHandler):
+    """Answer every GET with the prepared reply."""
+
+    reply: ClassVar[Reply]
+
+    @override
+    def log_message(self, format: str, *args: object) -> None:
+        """Keep the server quiet."""
+
+    def do_GET(self) -> None:
+        """Send the prepared status and body."""
+        self.reply.user_agents.append(self.headers.get("User-Agent", ""))
+        self.send_response(self.reply.status)
+        self.send_header("Content-Length", str(len(self.reply.body)))
+        self.end_headers()
+        self.wfile.write(self.reply.body)
+
+
+@pytest.fixture
+def server() -> Iterator[tuple[Reply, str]]:
+    """Serve the prepared reply on a free local port."""
+    reply = Reply()
+    handler = type("BoundReplyHandler", (ReplyHandler,), {"reply": reply})
+    httpd = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield reply, f"http://127.0.0.1:{httpd.server_address[1]}/api/search"
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
+
+
+def test_the_transport_returns_the_body_and_sends_the_headers(
+    server: tuple[Reply, str],
+) -> None:
+    """A 200 answer gives back its body, and the headers reach the server."""
+    reply, url = server
+    reply.body = b"[]"
+
+    body = urlopen_transport(url, {"User-Agent": "dummy-agent"})
+
+    assert body == b"[]"
+    assert reply.user_agents == ["dummy-agent"]
+
+
+def test_the_transport_reports_an_http_error_without_the_body(
+    server: tuple[Reply, str],
+) -> None:
+    """An error status raises an error that names the status and not the body."""
+    reply, url = server
+    reply.status = SERVER_ERROR
+    reply.body = f"server error {LYRICS}".encode()
+
+    with pytest.raises(SourceError) as raised:
+        urlopen_transport(url, {})
+
+    assert str(SERVER_ERROR) in str(raised.value)
+    assert MARKER not in str(raised.value)
+
+
+def test_the_transport_reports_an_unreachable_server() -> None:
+    """A refused connection is an error of the source, not a crash."""
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+
+    with pytest.raises(SourceError):
+        urlopen_transport(f"http://127.0.0.1:{port}/api/search", {})
+
+
+def write_song(root: Path, credit: str, title: str, content: bytes) -> None:
+    """Put a song file where the directory source looks for it."""
+    song_dir = root / credit
+    song_dir.mkdir(parents=True, exist_ok=True)
+    (song_dir / f"{title}.txt").write_bytes(content)
+
+
+def test_the_directory_source_reads_the_file_of_the_title_and_credit(
+    tmp_path: Path,
+) -> None:
+    """The lyrics are the UTF-8 text of <dir>/<credit>/<title>.txt."""
+    write_song(tmp_path, CREDIT, TITLE, LYRICS.encode())
+    write_song(tmp_path, "けやき坂46", TITLE, b"another")
+
+    assert DirectorySource(tmp_path).fetch(TITLE, CREDIT) == LYRICS
+
+
+def test_a_missing_file_means_not_found(tmp_path: Path) -> None:
+    """No file for the song is not an error."""
+    assert DirectorySource(tmp_path).fetch(TITLE, CREDIT) is None
+
+
+def test_an_empty_file_means_not_found(tmp_path: Path) -> None:
+    """A file without text has no lyrics."""
+    write_song(tmp_path, CREDIT, TITLE, b"")
+
+    assert DirectorySource(tmp_path).fetch(TITLE, CREDIT) is None
+
+
+def test_a_directory_named_like_the_song_file_means_not_found(
+    tmp_path: Path,
+) -> None:
+    """Only a regular file can hold lyrics."""
+    (tmp_path / CREDIT / f"{TITLE}.txt").mkdir(parents=True)
+
+    assert DirectorySource(tmp_path).fetch(TITLE, CREDIT) is None
+
+
+def test_a_title_cannot_reach_files_outside_the_directory(tmp_path: Path) -> None:
+    """A title with parent-directory parts finds nothing, even if the file exists."""
+    root = tmp_path / "source"
+    write_song(root, CREDIT, TITLE, b"inside")
+    (tmp_path / "outside.txt").write_bytes(LYRICS.encode())
+
+    assert DirectorySource(root).fetch("../../outside", CREDIT) is None
+
+
+def test_a_file_that_is_not_utf8_is_rejected_without_quoting_it(
+    tmp_path: Path,
+) -> None:
+    """The decode error carries the bytes, so the error must not chain it."""
+    write_song(tmp_path, CREDIT, TITLE, b"\xff\xfe" + MARKER.encode())
+
+    with pytest.raises(SourceError) as raised:
+        DirectorySource(tmp_path).fetch(TITLE, CREDIT)
+
+    assert MARKER not in str(raised.value)
+    assert raised.value.__cause__ is None
+    assert raised.value.__suppress_context__
