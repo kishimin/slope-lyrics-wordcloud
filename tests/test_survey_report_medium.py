@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import json
-from typing import TYPE_CHECKING
+import threading
+from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import TYPE_CHECKING, cast, override
 
 import pytest
 
@@ -24,9 +27,16 @@ from tests.survey_support import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
     from pathlib import Path
 
 pytestmark = pytest.mark.medium
+
+# The cache could only be written on the way through LRCLIB, so the tests about
+# the cache run with both sources. Each source is built by the fixture named here.
+SOURCE_FIXTURES = {"directory": "env", "lrclib": "lrclib_env"}
+# urllib would send even loopback requests through a proxy of the machine.
+PROXY_VARIABLES = ("HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy")
 
 
 @pytest.fixture
@@ -41,6 +51,48 @@ def cwd(tmp_path: Path) -> Path:
 def env(tmp_path: Path) -> dict[str, str]:
     """Select a directory source holding dummy lyrics."""
     return directory_env(make_source_dir(tmp_path / "source"))
+
+
+class FoundHandler(BaseHTTPRequestHandler):
+    """Answer every search with one result that carries the dummy lyrics."""
+
+    @override
+    def log_message(self, format: str, *args: object) -> None:
+        """Keep the server quiet."""
+
+    def do_GET(self) -> None:
+        """Send a search result whose plainLyrics are the dummy lyrics."""
+        body = json.dumps([{"plainLyrics": LYRICS}]).encode()
+        self.send_response(HTTPStatus.OK)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+
+@pytest.fixture
+def lrclib_env(monkeypatch: pytest.MonkeyPatch) -> Iterator[dict[str, str]]:
+    """Select LRCLIB, answered by a local stand-in that has every song."""
+    for name in PROXY_VARIABLES:
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("NO_PROXY", "127.0.0.1")
+    monkeypatch.setenv("no_proxy", "127.0.0.1")
+    httpd = ThreadingHTTPServer(("127.0.0.1", 0), FoundHandler)
+    thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield {
+            "SLW_LYRICS_SOURCE": "lrclib",
+            "SLW_LRCLIB_URL": f"http://127.0.0.1:{httpd.server_address[1]}",
+        }
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
+
+
+def source_env(request: pytest.FixtureRequest, source: str) -> dict[str, str]:
+    """Build the settings of the named source through its fixture."""
+    # getfixturevalue is untyped; both fixtures return the settings mapping.
+    return cast("dict[str, str]", request.getfixturevalue(SOURCE_FIXTURES[source]))
 
 
 def test_the_json_holds_the_source_the_counts_and_the_titles_not_found(
@@ -147,12 +199,15 @@ def test_an_existing_json_is_replaced(
     }
 
 
+@pytest.mark.parametrize("source", sorted(SOURCE_FIXTURES))
 def test_the_lyrics_cache_is_never_written(
     tmp_path: Path,
     cwd: Path,
-    env: dict[str, str],
+    source: str,
+    request: pytest.FixtureRequest,
 ) -> None:
     """The survey only asks whether lyrics exist, so `.cache` is not created."""
+    env = source_env(request, source)
     songs = write_songs(tmp_path / "songs.csv", [row(FOUND_TITLE)])
     output = tmp_path / "coverage.json"
 
@@ -178,13 +233,16 @@ def test_relative_paths_are_resolved_against_the_working_directory(
     assert read_output(cwd / "out" / "coverage.json")["found"] == 1
 
 
+@pytest.mark.parametrize("source", sorted(SOURCE_FIXTURES))
 def test_no_lyrics_are_written_anywhere_when_the_cache_directory_is_moved(
     tmp_path: Path,
     cwd: Path,
-    env: dict[str, str],
+    source: str,
+    request: pytest.FixtureRequest,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     """With a cache location configured, still no file but the source holds lyrics."""
+    env = source_env(request, source)
     runner_temp = tmp_path / "runner"
     runner_temp.mkdir()
     songs = write_songs(tmp_path / "songs.csv", [row(FOUND_TITLE)])
