@@ -13,12 +13,12 @@
     "lint:markup": "markuplint \"src/**/*.tsx\"",
     "typecheck": "tsc -b --noEmit",
     "preview": "vite preview --outDir .e2e-dist --port 4318 --strictPort",
-    "test:small": "vitest run --project=unit --passWithNoTests small.test",
-    "test:medium": "vitest run --project=unit --passWithNoTests medium.test",
-    "test:storybook": "vitest run --project=storybook --passWithNoTests",
-    "test:coverage": "vitest run --project=unit --coverage --passWithNoTests small.test medium.test",
+    "test:small": "vitest run --project=unit small.test",
+    "test:medium": "vitest run --project=unit medium.test",
+    "test:storybook": "vitest run --project=storybook",
+    "test:coverage": "vitest run --project=unit --coverage small.test medium.test",
     "storybook": "storybook dev -p 6006",
-    "e2e": "playwright test --pass-with-no-tests"
+    "e2e": "playwright test"
   },
   "dependencies": {
     "react": "^19.2.8",
