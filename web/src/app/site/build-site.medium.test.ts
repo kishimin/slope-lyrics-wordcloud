@@ -100,19 +100,54 @@ describe("buildSite", () => {
       { recursive: true },
     );
 
-    await expect(build()).rejects.toThrow(Error);
+    await expect(build()).rejects.toMatchObject({ syscall: "copyfile" });
     expect(await readdir(workDir())).toStrictEqual(["dist", "input"]);
     expect(await readFile(path.join(outputDir(), "index.html"), "utf8")).toBe(
       "earlier",
     );
   });
 
-  test("writes the pages as UTF-8", async () => {
+  test("keeps the earlier output and writes nothing when a frequency JSON sits where its unit does not belong", async () => {
+    await writeInputFile(workDir(), "dist/index.html", "earlier");
+    // Its unit would publish to units/group/hinatazaka46.html, not to a page
+    // named after the file.
+    await writeInputFile(
+      inputDir(),
+      "frequencies/group/other.json",
+      JSON.stringify(dummyFrequency),
+    );
+
+    await expect(build()).rejects.toThrow(/other\.json/);
+    expect(await readdir(workDir())).toStrictEqual(["dist", "input"]);
+    expect(await readFile(path.join(outputDir(), "index.html"), "utf8")).toBe(
+      "earlier",
+    );
+  });
+
+  test("keeps the earlier output and writes nothing when two files name the same unit", async () => {
+    await writeInputFile(workDir(), "dist/index.html", "earlier");
+    await writeFrequency(inputDir(), dummyFrequency);
+    await writeInputFile(
+      inputDir(),
+      "frequencies/group/copy.json",
+      JSON.stringify(dummyFrequency),
+    );
+
+    await expect(build()).rejects.toThrow(/copy\.json/);
+    expect(await readdir(workDir())).toStrictEqual(["dist", "input"]);
+    expect(await readFile(path.join(outputDir(), "index.html"), "utf8")).toBe(
+      "earlier",
+    );
+  });
+
+  test("writes the pages as UTF-8 and says so in the document", async () => {
     await writeFrequency(inputDir(), dummyFrequency);
 
     await build();
 
-    const index = await readFile(path.join(outputDir(), "index.html"), "utf8");
+    const bytes = await readFile(path.join(outputDir(), "index.html"));
+    const index = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
     expect(index).toContain(dummyUnit.name);
+    expect(index).toMatch(/<meta charset="utf-8"/i);
   });
 });

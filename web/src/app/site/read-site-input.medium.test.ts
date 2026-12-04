@@ -84,18 +84,32 @@ describe("readSiteInput", () => {
     );
   });
 
-  test("does not repeat what a malformed frequency JSON holds in its error", async () => {
+  test("fails without repeating what a malformed frequency JSON holds", async () => {
     await writeInputFile(
       inputDir(),
       "frequencies/group/hinatazaka46.json",
       JSON.stringify({ ...dummyFrequency, words: withLyrics }),
     );
 
-    const error = await readSiteInput(inputDir()).catch(
-      (failure: unknown) => failure,
+    await expect(readSiteInput(inputDir())).rejects.toThrow(
+      /frequencies\/group\/hinatazaka46\.json/,
+    );
+    await expect(readSiteInput(inputDir())).rejects.not.toThrow(withLyrics);
+  });
+
+  test("names the kind of problem but not the key an unexpected key has", async () => {
+    // A key's name may itself be a piece of lyrics.
+    const keyName = "ダミーの鍵名";
+    await writeInputFile(
+      inputDir(),
+      "frequencies/group/hinatazaka46.json",
+      JSON.stringify({ ...dummyFrequency, [keyName]: 1 }),
     );
 
-    expect(String(error)).not.toContain(withLyrics);
+    await expect(readSiteInput(inputDir())).rejects.toThrow(
+      /frequencies\/group\/hinatazaka46\.json: \(root\): unrecognized_keys$/,
+    );
+    await expect(readSiteInput(inputDir())).rejects.not.toThrow(keyName);
   });
 
   test("fails naming the file when a frequency JSON is not JSON", async () => {
@@ -107,6 +121,39 @@ describe("readSiteInput", () => {
 
     await expect(readSiteInput(inputDir())).rejects.toThrow(
       /frequencies\/group\/hinatazaka46\.json/,
+    );
+  });
+
+  test.each([
+    ["under another file name", "frequencies/group/other.json"],
+    ["under another kind", "frequencies/song/hinatazaka46.json"],
+  ])(
+    "fails naming the file when a frequency JSON sits %s than its unit says",
+    async (_case, relativePath) => {
+      await writeInputFile(
+        inputDir(),
+        relativePath,
+        JSON.stringify(dummyFrequency),
+      );
+
+      await expect(readSiteInput(inputDir())).rejects.toThrow(
+        new RegExp(
+          `${relativePath.replaceAll("/", "\\/")}: .*does not match its unit`,
+        ),
+      );
+    },
+  );
+
+  test("fails when two files name the same unit", async () => {
+    await writeFrequency(inputDir(), dummyFrequency);
+    await writeInputFile(
+      inputDir(),
+      "frequencies/group/copy.json",
+      JSON.stringify(dummyFrequency),
+    );
+
+    await expect(readSiteInput(inputDir())).rejects.toThrow(
+      /frequencies\/group\/copy\.json/,
     );
   });
 });
