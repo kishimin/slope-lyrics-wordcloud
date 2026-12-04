@@ -14,13 +14,9 @@ export const wordcloudFile = ({ kind, id }: UnitAddress): string =>
 export const INDEX_FILE = "index.html";
 
 // A unit page sits two directories below the output root (units/<kind>/), so
-// it reaches the index and the word cloud through relative paths. Relative
-// links keep working under any base path, which an absolute one would not.
+// it reaches the word cloud through a relative path. Relative links keep
+// working under any base path, which an absolute one would not.
 const UNIT_PAGE_DEPTH_PREFIX = "../../";
-
-/** The path from a unit's page to the index page. */
-export const indexFileFromUnitPage = (): string =>
-  `${UNIT_PAGE_DEPTH_PREFIX}${INDEX_FILE}`;
 
 /** The path from a unit's page to the unit's word cloud. */
 export const wordcloudFileFromUnitPage = (unit: UnitAddress): string =>

@@ -36,5 +36,3 @@ export const SECTION_HEADINGS = {
   words: "上位語",
   stats: "統計",
 } as const;
-
-export const BACK_TO_INDEX_TEXT = "一覧へ戻る";

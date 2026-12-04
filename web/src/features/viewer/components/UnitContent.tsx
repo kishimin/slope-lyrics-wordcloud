@@ -1,7 +1,5 @@
-import { indexFileFromUnitPage } from "../../../lib/site-paths";
 import type { Frequency } from "../../../schemas/frequency.schema";
 import {
-  BACK_TO_INDEX_TEXT,
   NO_WORDS_TEXT,
   SECTION_HEADINGS,
   STAT_LABELS,
@@ -20,9 +18,6 @@ export const UnitContent = ({ frequency, wordcloudSrc }: UnitContentProps) => {
 
   return (
     <main>
-      <p>
-        <a href={indexFileFromUnitPage()}>{BACK_TO_INDEX_TEXT}</a>
-      </p>
       <h1>{unit.name}</h1>
       <section>
         <h2>{SECTION_HEADINGS.wordcloud}</h2>

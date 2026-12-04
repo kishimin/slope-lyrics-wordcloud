@@ -46,9 +46,6 @@ const SELF_HOSTED = "self_hosted";
 const DESTINATION_PATTERN =
   /^(?:[a-z][a-z0-9+.-]*:\/\/)?([a-z0-9_*-]+(?:\.[a-z0-9_*-]+)*)(?::\d+)?([/?#].*|)$/i;
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-
 const parseDestination = (raw: string): Destination | null => {
   const match = DESTINATION_PATTERN.exec(raw);
   if (match === null) return null;
@@ -118,7 +115,7 @@ const refuse = (reason: string): GateResult => ({ closed: false, reason });
 
 const readApps = (apps: readonly unknown[]): ReadApp[] | GateResult => {
   const read: ReadApp[] = [];
-  for (const entry of apps.filter(isRecord)) {
+  for (const entry of apps) {
     const parsed = appSchema.safeParse(entry);
     if (!parsed.success)
       return refuse("an Access application could not be read");

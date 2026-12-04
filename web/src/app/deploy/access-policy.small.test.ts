@@ -291,12 +291,15 @@ describe("evaluateAccessApps", () => {
   test.each([
     ["null", null],
     ["text", "text"],
-  ])("refuses an entry that is %s instead of an application", (_case, entry) => {
-    const result = evaluateAccessApps([entry, ...closedToOwner()], target);
+  ])(
+    "refuses an entry that is %s instead of an application",
+    (_case, entry) => {
+      const result = evaluateAccessApps([entry, ...closedToOwner()], target);
 
-    expect(result).toStrictEqual({
-      closed: false,
-      reason: "an Access application could not be read",
-    });
-  });
+      expect(result).toStrictEqual({
+        closed: false,
+        reason: "an Access application could not be read",
+      });
+    },
+  );
 });
