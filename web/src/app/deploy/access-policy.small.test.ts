@@ -105,7 +105,6 @@ describe("evaluateAccessApps", () => {
       "a destination written with a scheme and a path",
       [app([`https://${PRODUCTION}/`]), app([`https://${PREVIEW}/`])],
     ],
-    ["entries that are not applications", [null, "text", ...closedToOwner()]],
   ])("accepts %s", (_case, apps) => {
     expect(evaluateAccessApps(apps, target)).toStrictEqual({ closed: true });
   });
@@ -282,6 +281,18 @@ describe("evaluateAccessApps", () => {
       [...closedToOwner(), { policies: [], domain: 1 }],
       target,
     );
+
+    expect(result).toStrictEqual({
+      closed: false,
+      reason: "an Access application could not be read",
+    });
+  });
+
+  test.each([
+    ["null", null],
+    ["text", "text"],
+  ])("refuses an entry that is %s instead of an application", (_case, entry) => {
+    const result = evaluateAccessApps([entry, ...closedToOwner()], target);
 
     expect(result).toStrictEqual({
       closed: false,

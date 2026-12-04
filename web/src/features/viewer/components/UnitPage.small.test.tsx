@@ -5,6 +5,7 @@ import {
   dataRows,
   headings,
   imageSources,
+  links,
   textNodes,
 } from "../../../tests/html";
 import { UnitPage } from "./UnitPage";
@@ -25,6 +26,10 @@ describe("UnitPage", () => {
     expect(headings(pageHtml(WORDCLOUD_SRC), 1)).toStrictEqual([
       dummyUnit.name,
     ]);
+  });
+
+  test("links nowhere, because a unit's page has no navigation of its own", () => {
+    expect(links(pageHtml(WORDCLOUD_SRC))).toStrictEqual([]);
   });
 
   test("shows the word cloud image from the given path when the unit has one", () => {
