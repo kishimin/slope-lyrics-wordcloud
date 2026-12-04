@@ -16,8 +16,8 @@ from typing import TYPE_CHECKING
 import pytest
 
 from slope_lyrics_wordcloud.analysis import main
+from slope_lyrics_wordcloud.core import LyricsCache, cache_key
 from slope_lyrics_wordcloud.frequency import Morpheme
-from slope_lyrics_wordcloud.lyrics import LyricsCache, cache_key
 from tests.survey_support import HEADER, HINATA, row, write_songs
 
 if TYPE_CHECKING:

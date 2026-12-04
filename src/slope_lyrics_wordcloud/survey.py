@@ -15,6 +15,7 @@ import sys
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
+from slope_lyrics_wordcloud.core import write_atomically
 from slope_lyrics_wordcloud.lyrics import (
     EXIT_FAILURE,
     EXIT_USAGE,
@@ -24,7 +25,6 @@ from slope_lyrics_wordcloud.lyrics import (
     build_source,
     fail,
     load_settings,
-    write_atomically,
 )
 from slope_lyrics_wordcloud.songlist import read_song_lists
 

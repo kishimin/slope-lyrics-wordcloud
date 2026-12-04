@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from slope_lyrics_wordcloud.lyrics import LyricsCache, SourceError, cache_key
+from slope_lyrics_wordcloud.core import LyricsCache, SourceError, cache_key
 
 if TYPE_CHECKING:
     from pathlib import Path

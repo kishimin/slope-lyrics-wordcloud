@@ -31,10 +31,8 @@ from slope_lyrics_wordcloud.core import (
     SourceError,
     UsageError,
     UsageErrorParser,
-    cache_key,  # noqa: F401  # other modules and tests still import it from here
     fail,
     resolve_cache_dir,
-    write_atomically,  # noqa: F401  # other modules and tests still import it from here
 )
 
 if TYPE_CHECKING:

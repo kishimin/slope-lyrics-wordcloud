@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from slope_lyrics_wordcloud.lyrics import (
+from slope_lyrics_wordcloud.core import (
     LyricsCache,
     SourceError,
     UsageError,
