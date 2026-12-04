@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.e2e-dist/
+coverage/
+storybook-static/
+playwright-report/
+test-results/
+blob-report/
+test-result.json

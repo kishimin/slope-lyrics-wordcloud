@@ -15,3 +15,15 @@ __pycache__/
 .coverage.*
 coverage.json
 htmlcov/
+
+# Viewer: build output, installed packages and test reports.
+# web/dist/ holds frequencies and word clouds, which are not published
+# before the licence is confirmed, so it must never be committed.
+web/dist/
+web/.e2e-dist/
+node_modules/
+web/coverage/
+web/storybook-static/
+web/playwright-report/
+web/test-results/
+web/test-result.json
