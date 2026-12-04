@@ -480,7 +480,8 @@ def test_a_renderer_error_is_not_reported_as_a_write_failure(
     """Drawing and writing fail for different reasons, so the messages differ."""
 
     def explode(_frequencies: Mapping[str, int]) -> bytes:
-        raise error("QZXDUMMYMARKER")
+        message = "QZXDUMMYMARKER"
+        raise error(message)
 
     code = main(
         ["--songs", str(setup.songs), "--output", str(setup.output)],

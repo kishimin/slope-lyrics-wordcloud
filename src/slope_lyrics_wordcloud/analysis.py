@@ -99,6 +99,17 @@ def _write(path: Path, data: bytes) -> None:
     write_atomically(path, data)
 
 
+def _draw(render: Render, frequency: Frequency) -> bytes:
+    """Make the picture from the words of the JSON, nothing else."""
+    try:
+        return render({entry.word: entry.count for entry in frequency.words})
+    except Exception:  # noqa: BLE001  # whatever the library raises
+        # Its message may name a path, so none of it is kept, and a failure of the
+        # drawing is not a failure to write.
+        message = "the word cloud could not be drawn"
+        raise SourceError(message) from None
+
+
 def _write_outputs(
     output: Path,
     frequencies: Iterable[Frequency],
@@ -114,9 +125,10 @@ def _write_outputs(
                 text.encode("utf-8"),
             )
             if frequency.words:
-                # The picture is made from the words of the JSON, nothing else.
-                picture = render({entry.word: entry.count for entry in frequency.words})
-                _write(output / "wordclouds" / unit.kind / f"{unit.id}.png", picture)
+                _write(
+                    output / "wordclouds" / unit.kind / f"{unit.id}.png",
+                    _draw(render, frequency),
+                )
     except OSError:
         # The OSError names the path of the file, so only a fixed message is kept.
         message = "the output could not be written"
