@@ -8,13 +8,26 @@ interface AccessTarget {
   email: string;
 }
 
+const overridesSchema = z.union([
+  z.array(z.unknown()),
+  z.record(z.string(), z.unknown()),
+]);
+
 // Loose on purpose: Cloudflare adds fields to these objects over time, and
 // only the ones read below matter. What is read is checked strictly.
 const appSchema = z.object({
   type: z.string().optional(),
   domain: z.string().optional(),
   self_hosted_domains: z.array(z.string()).optional(),
-  destinations: z.array(z.object({ uri: z.string().optional() })).optional(),
+  destinations: z
+    .array(
+      z.object({
+        type: z.string().optional(),
+        uri: z.string().optional(),
+        overrides: overridesSchema.nullish(),
+      }),
+    )
+    .optional(),
   policies: z.unknown(),
 });
 type AccessApp = z.infer<typeof appSchema>;
@@ -26,6 +39,8 @@ interface Destination {
   host: string;
   /** What follows the host (a path, a query or a fragment); empty when there is none. */
   path: string;
+  /** Whether the destination carries overrides that change what Access does for it. */
+  overridden: boolean;
 }
 
 const policySchema = z.object({
@@ -46,27 +61,83 @@ const SELF_HOSTED = "self_hosted";
 const DESTINATION_PATTERN =
   /^(?:[a-z][a-z0-9+.-]*:\/\/)?([a-z0-9_*-]+(?:\.[a-z0-9_*-]+)*)(?::\d+)?([/?#].*|)$/i;
 
-const parseDestination = (raw: string): Destination | null => {
+const parseDestination = (
+  raw: string,
+  overridden: boolean,
+): Destination | null => {
   const match = DESTINATION_PATTERN.exec(raw);
   if (match === null) return null;
 
   const [, host, path] = match;
-  return { raw, host: host.toLowerCase(), path };
+  return { raw, host: host.toLowerCase(), path, overridden };
 };
 
-const destinationValues = (app: AccessApp): string[] => [
-  ...(app.domain === undefined ? [] : [app.domain]),
-  ...(app.self_hosted_domains ?? []),
-  ...(app.destinations ?? []).flatMap(({ uri }) =>
-    uri === undefined ? [] : [uri],
-  ),
-];
+interface Entry {
+  raw: string;
+  overridden: boolean;
+}
 
-// Reads every destination of an application, or gives null when one cannot be
-// read: what it points at is then unknown.
-const destinationsOf = (app: AccessApp): Destination[] | null => {
-  const parsed = destinationValues(app).map(parseDestination);
+const plain = (values: readonly string[]): Entry[] =>
+  values.map((raw) => ({ raw, overridden: false }));
+
+// Any override at all counts: what one does cannot be verified, and the known
+// ones (`behavior: "public"` on a path pattern) open the paths they match.
+const hasOverrides = (
+  overrides: z.infer<typeof overridesSchema> | null | undefined,
+) =>
+  overrides !== null &&
+  overrides !== undefined &&
+  (Array.isArray(overrides)
+    ? overrides.length
+    : Object.keys(overrides).length) > 0;
+
+// Reads every entry, or gives null when one cannot be read: what it points at
+// is then unknown.
+const readEntries = (entries: readonly Entry[]): Destination[] | null => {
+  const parsed = entries.map(({ raw, overridden }) =>
+    parseDestination(raw, overridden),
+  );
   return parsed.every((destination) => destination !== null) ? parsed : null;
+};
+
+interface AppDestinations {
+  /** Every value the application lists, in any field: what it can reach. */
+  reaching: Destination[];
+  /** Only what Cloudflare applies: what it protects. */
+  protecting: Destination[];
+}
+
+const destinationsOf = (app: AccessApp): AppDestinations | null => {
+  const domain = app.domain === undefined ? [] : [app.domain];
+  const listed = (app.destinations ?? []).flatMap(({ type, uri, overrides }) =>
+    uri === undefined
+      ? []
+      : [
+          {
+            raw: uri,
+            overridden: hasOverrides(overrides),
+            isPublic: type === undefined || type === "public",
+          },
+        ],
+  );
+
+  // Cloudflare ignores `self_hosted_domains` when `destinations` is given, and
+  // `domain` when either is. Reaching still counts every listed value, so that
+  // a refusal can never be skipped by the field that happens to be ignored.
+  const protectedBy =
+    app.destinations === undefined
+      ? plain(app.self_hosted_domains ?? domain)
+      : listed.filter(({ isPublic }) => isPublic);
+
+  const reaching = readEntries([
+    ...plain(domain),
+    ...plain(app.self_hosted_domains ?? []),
+    ...listed,
+  ]);
+  const protecting = readEntries(protectedBy);
+  return reaching === null || protecting === null
+    ? null
+    : { reaching, protecting };
 };
 
 // The Pages host itself or anything below it, on any path. Access gives
@@ -106,9 +177,8 @@ const protectsOnlyForEmail = (app: AccessApp, email: string): boolean => {
   );
 };
 
-interface ReadApp {
+interface ReadApp extends AppDestinations {
   app: AccessApp;
-  destinations: Destination[];
 }
 
 const refuse = (reason: string): GateResult => ({ closed: false, reason });
@@ -124,7 +194,7 @@ const readApps = (apps: readonly unknown[]): ReadApp[] | GateResult => {
     if (destinations === null) {
       return refuse("an Access application destination could not be read");
     }
-    read.push({ app: parsed.data, destinations });
+    read.push({ app: parsed.data, ...destinations });
   }
   return read;
 };
@@ -149,8 +219,8 @@ export const evaluateAccessApps = (
 
   // Every application that reaches the host or anything below it counts: one
   // that lets others in opens what it covers however many others are closed.
-  for (const { app, destinations } of read) {
-    const reached = destinations.find((destination) =>
+  for (const { app, reaching } of read) {
+    const reached = reaching.find((destination) =>
       reachesProject(destination, pagesHost),
     );
     if (reached === undefined) continue;
@@ -158,6 +228,15 @@ export const evaluateAccessApps = (
     if (app.type !== SELF_HOSTED) {
       return refuse(
         `an Access application of another type points at ${reached.raw}`,
+      );
+    }
+    const overridden = reaching.find(
+      (destination) =>
+        destination.overridden && reachesProject(destination, pagesHost),
+    );
+    if (overridden !== undefined) {
+      return refuse(
+        `an Access destination ${overridden.raw} has overrides that cannot be checked`,
       );
     }
     if (!protectsOnlyForEmail(app, email)) {
@@ -170,7 +249,7 @@ export const evaluateAccessApps = (
   // Both hosts must have an application of their own: without one, what the
   // others say about paths and subdomains leaves the host itself open.
   for (const host of [pagesHost, `*.${pagesHost}`]) {
-    if (!read.some(({ destinations }) => coversHost(destinations, host))) {
+    if (!read.some(({ protecting }) => coversHost(protecting, host))) {
       return refuse(`no Access application protects ${host}`);
     }
   }

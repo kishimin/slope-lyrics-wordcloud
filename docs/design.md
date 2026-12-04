@@ -393,7 +393,9 @@ typescript-eslint は `recommended` と `recommendedTypeChecked` に代えて、
 - 本番のホスト名 `<プロジェクト>.pages.dev` と、プレビューのホスト名 `*.<プロジェクト>.pages.dev` のそれぞれを、パスを限らずに保護するアプリケーションがある。
 - Access はより具体的なアプリケーションを優先する。そのため、`<プロジェクト>.pages.dev` またはそのサブドメイン（`abc123.<プロジェクト>.pages.dev`、`*.abc123.<プロジェクト>.pages.dev` など）を、パス付き（`<プロジェクト>.pages.dev/units` など）でも、宛先（`domain`・`self_hosted_domains`・`destinations`）のどれかに持つアプリケーションは、すべて検査の対象にする。
 - 検査の対象のアプリケーションは、すべて種類が `self_hosted` である。ほかの種類は保護と数えず、その宛先がこれらのホスト名に届くときはデプロイしない。
+- 検査の対象のアプリケーションの宛先（`destinations`）に `overrides` が 1 つでもあるときは、デプロイしない。`{"behavior":"public","path_pattern":"/units/*"}` のように、一致するパスを公開にできるうえ、Access が保たれるかを確かめられないためである。
 - 検査の対象のアプリケーションのポリシーがすべて `allow` で、許可する対象が `SLW_ACCESS_EMAIL` のメールアドレス 1 つだけである（`everyone`・メールのドメイン・`bypass` などを含まない）。
+- 本番・プレビューの各ホスト名を保護するかは、Cloudflare が実際に使う宛先で決める。`destinations` があればその公開の宛先だけ、なければ `self_hosted_domains`、それもなければ `domain` を使う（Cloudflare は `destinations` があると `self_hosted_domains` を無視する）。一方、届くかどうかの判定は、どの欄に書かれた値も使う。無視される欄のせいで拒否を逃さないためである。
 - 宛先がホスト名として読めないアプリケーションが 1 つでもあるときは、デプロイしない。どこへ届くか分からないため、無関係に見えるアプリケーションも含める。
 - アプリケーションの一覧は全ページを読む。応答に `result_info.total_pages` が無いとき、または 100 ページを超えるときは、全体を読み切れたと見なさず、デプロイしない。
 
