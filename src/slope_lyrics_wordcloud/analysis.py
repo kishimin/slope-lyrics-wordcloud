@@ -124,11 +124,12 @@ def _write_outputs(
                 output / "frequencies" / unit.kind / f"{unit.id}.json",
                 text.encode("utf-8"),
             )
+            picture = output / "wordclouds" / unit.kind / f"{unit.id}.png"
             if frequency.words:
-                _write(
-                    output / "wordclouds" / unit.kind / f"{unit.id}.png",
-                    _draw(render, frequency),
-                )
+                _write(picture, _draw(render, frequency))
+            else:
+                # A picture of an earlier run would contradict the JSON just written.
+                picture.unlink(missing_ok=True)
     except OSError:
         # The OSError names the path of the file, so only a fixed message is kept.
         message = "the output could not be written"

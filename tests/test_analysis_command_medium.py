@@ -361,7 +361,6 @@ def test_a_rerun_removes_the_png_of_a_unit_that_has_no_words_any_more(
     assert neighbour.read_bytes() == b"unrelated"
 
 
-
 def test_the_lyrics_reach_neither_the_files_nor_the_output_streams(
     setup: Setup,
     capsys: pytest.CaptureFixture[str],
