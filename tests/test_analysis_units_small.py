@@ -150,6 +150,32 @@ def test_different_generations_are_different_units() -> None:
     assert ids == ["hinatazaka46-gen1", "hinatazaka46-gen2"]
 
 
+def test_a_generation_is_shared_by_keyakizaka46_and_sakurazaka46() -> None:
+    """欅坂46 and 櫻坂46 songs of one generation fall into one sakurazaka46 unit."""
+    keyaki = song("ダミー曲一", KEYAKI, generation=2)
+    sakura = song("ダミー曲二", SAKURA, generation=2)
+
+    [unit] = of_kind(build_units([keyaki, sakura]), "generation")
+
+    assert (unit.id, unit.name, unit.songs) == (
+        "sakurazaka46-gen2",
+        f"{SAKURA} 2期生",
+        (keyaki, sakura),
+    )
+
+
+def test_nogizaka46_generation_and_year_units_are_named_after_it() -> None:
+    """The generation and year ids of 乃木坂46 start with nogizaka46."""
+    member = song("ダミー曲一", NOGI, year=2020, generation=3)
+
+    units = build_units([member])
+
+    [generation] = of_kind(units, "generation")
+    [year] = of_kind(units, "year")
+    assert (generation.id, generation.name) == ("nogizaka46-gen3", f"{NOGI} 3期生")
+    assert (year.id, year.name) == ("nogizaka46-2020", f"{NOGI} 2020年")
+
+
 def test_songs_of_one_calendar_year_share_a_year_unit() -> None:
     """A year unit is named after the lineage and the year, and keeps list order."""
     first = song("ダミー曲一", year=2019)
