@@ -292,7 +292,7 @@ def test_the_lyrics_reach_neither_the_files_nor_the_output_streams(
     setup: Setup,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """A run of the lyrics, not just a word of them, would be a leak."""
+    """No full lyric, line or run of words of either song appears anywhere."""
     assert run(setup) == 0
 
     captured = capsys.readouterr()
@@ -301,7 +301,21 @@ def test_the_lyrics_reach_neither_the_files_nor_the_output_streams(
         path.read_bytes().decode("utf-8", "replace")
         for path in files_under(setup.output)
     ]
-    assert [text for text in texts if "alpha beta" in text] == []
+    fragments: set[str] = set()
+    for lyrics in (LYRICS_FIRST, LYRICS_SECOND):
+        fragments.add(lyrics)
+        fragments.update(line for line in lyrics.splitlines() if " " in line)
+        words = lyrics.split()
+        # Every run of two or more words; a single word may be in `words`.
+        fragments.update(
+            " ".join(words[start:end])
+            for start in range(len(words))
+            for end in range(start + 2, len(words) + 1)
+        )
+    leaks = [
+        fragment for fragment in sorted(fragments) for text in texts if fragment in text
+    ]
+    assert leaks == []
 
 
 # Mistakes of the arguments and the settings: exit code 2, and nothing written.
