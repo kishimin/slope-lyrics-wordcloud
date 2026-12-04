@@ -302,4 +302,60 @@ describe("evaluateAccessApps", () => {
       });
     },
   );
+
+  // A destination override can make the paths it matches public whatever the
+  // application's policy says, and what an override does cannot be verified.
+  test.each([
+    ["a path of the production host", PRODUCTION],
+    ["a subdomain", `abc123.${PRODUCTION}`],
+  ])("refuses an override on %s and names the destination", (_case, host) => {
+    const overridden = {
+      ...app([host]),
+      destinations: [
+        {
+          type: "public",
+          uri: host,
+          overrides: [{ behavior: "public", path_pattern: "/units/*" }],
+        },
+      ],
+    };
+
+    expect(
+      evaluateAccessApps([...closedToOwner(), overridden], target),
+    ).toStrictEqual({
+      closed: false,
+      reason: `an Access destination ${host} has overrides that cannot be checked`,
+    });
+  });
+
+  test("accepts a destination whose overrides are empty", () => {
+    const apps = [
+      {
+        ...app([PRODUCTION]),
+        destinations: [{ type: "public", uri: PRODUCTION, overrides: [] }],
+      },
+      app([PREVIEW]),
+    ];
+
+    expect(evaluateAccessApps(apps, target)).toStrictEqual({ closed: true });
+  });
+
+  // Cloudflare ignores self_hosted_domains when destinations are given, so
+  // the hosts named only by the legacy field are not protected.
+  test("does not count a host that only the legacy domains name as protected", () => {
+    const apps = [
+      {
+        type: "self_hosted",
+        domain: PRODUCTION,
+        self_hosted_domains: [PRODUCTION, PREVIEW],
+        destinations: [{ type: "public", uri: PRODUCTION }],
+        policies: [policy()],
+      },
+    ];
+
+    expect(evaluateAccessApps(apps, target)).toStrictEqual({
+      closed: false,
+      reason: `no Access application protects ${PREVIEW}`,
+    });
+  });
 });
