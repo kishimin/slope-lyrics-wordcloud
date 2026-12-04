@@ -83,7 +83,13 @@ def _count_cached_words(
             raise SourceError(message) from None
         # A song with no entry, or with blank lyrics, is missing.
         if lyrics is not None and lyrics.strip():
-            counts[song] = count_words(tokenize(lyrics), stop_words)
+            try:
+                morphemes = list(tokenize(lyrics))
+            except Exception:  # noqa: BLE001  # whatever the library raises
+                # Its message may repeat the lyrics, so none of it is kept.
+                message = "the lyrics could not be tokenized"
+                raise SourceError(message) from None
+            counts[song] = count_words(morphemes, stop_words)
     return counts
 
 
