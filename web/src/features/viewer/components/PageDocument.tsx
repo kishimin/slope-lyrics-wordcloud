@@ -15,8 +15,6 @@ export const PageDocument = ({ title, children }: PageDocumentProps) => (
       <title>{title}</title>
       <style>{PAGE_STYLE}</style>
     </head>
-    <body>
-      <main>{children}</main>
-    </body>
+    <body>{children}</body>
   </html>
 );
