@@ -37,7 +37,7 @@ const stub = (...responses: Response[]) => {
   const calls: Call[] = [];
   const fetchLike: FetchLike = (url, init) => {
     calls.push({ url, headers: init.headers });
-    const next = responses[calls.length - 1];
+    const next = responses.at(calls.length - 1);
     return next === undefined
       ? Promise.reject(new Error("no more answers"))
       : Promise.resolve(next);
