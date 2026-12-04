@@ -26,6 +26,14 @@ const withPreviewInclude = (...include: unknown[]) => [
   app([PREVIEW], [policy("allow", include)]),
 ];
 
+// Access gives precedence to the most specific application, so one that sits
+// on a path or on a subdomain of the Pages host decides for what it covers.
+const opensEveryone = (...hosts: string[]) =>
+  app(hosts, [policy("bypass", [EVERYONE])]);
+
+const policyReason = (host: string) =>
+  `an Access policy for ${host} does not allow only SLW_ACCESS_EMAIL`;
+
 describe("evaluateAccessApps", () => {
   test.each([
     ["one application per host", closedToOwner()],
@@ -38,29 +46,64 @@ describe("evaluateAccessApps", () => {
       ],
     ],
     [
+      "a host that only ends like the project's host",
+      [
+        ...closedToOwner(),
+        app([`other-${PRODUCTION}`], [policy("allow", [EVERYONE])]),
+      ],
+    ],
+    [
       "applications that name the hosts only as domain",
       [
-        { domain: PRODUCTION, policies: [policy()] },
-        { domain: PREVIEW, policies: [policy()] },
+        { type: "self_hosted", domain: PRODUCTION, policies: [policy()] },
+        { type: "self_hosted", domain: PREVIEW, policies: [policy()] },
       ],
     ],
     [
       "applications that name the hosts only as self-hosted domains",
       [
-        { self_hosted_domains: [PRODUCTION], policies: [policy()] },
-        { self_hosted_domains: [PREVIEW], policies: [policy()] },
+        {
+          type: "self_hosted",
+          self_hosted_domains: [PRODUCTION],
+          policies: [policy()],
+        },
+        {
+          type: "self_hosted",
+          self_hosted_domains: [PREVIEW],
+          policies: [policy()],
+        },
       ],
     ],
     [
       "applications that name the hosts only as destinations",
       [
-        { destinations: [{ uri: PRODUCTION }], policies: [policy()] },
-        { destinations: [{ uri: PREVIEW }], policies: [policy()] },
+        {
+          type: "self_hosted",
+          destinations: [{ uri: PRODUCTION }],
+          policies: [policy()],
+        },
+        {
+          type: "self_hosted",
+          destinations: [{ uri: PREVIEW }],
+          policies: [policy()],
+        },
       ],
     ],
     [
       "several policies that each allow only the owner",
       withProductionPolicies(policy(), policy()),
+    ],
+    [
+      "an application on a path of the host that allows only the owner",
+      [...closedToOwner(), app([`${PRODUCTION}/units`])],
+    ],
+    [
+      "an application on a subdomain that allows only the owner",
+      [...closedToOwner(), app([`abc123.${PRODUCTION}`])],
+    ],
+    [
+      "a destination written with a scheme and a path",
+      [app([`https://${PRODUCTION}/`]), app([`https://${PREVIEW}/`])],
     ],
     ["entries that are not applications", [null, "text", ...closedToOwner()]],
   ])("accepts %s", (_case, apps) => {
@@ -124,6 +167,91 @@ describe("evaluateAccessApps", () => {
     expect(evaluateAccessApps(apps, target)).toMatchObject({ closed: false });
   });
 
+  test.each([
+    [
+      "a bypass on a path of the production host",
+      [...closedToOwner(), opensEveryone(`${PRODUCTION}/units`)],
+      policyReason(`${PRODUCTION}/units`),
+    ],
+    [
+      "a bypass on a path of the preview host",
+      [...closedToOwner(), opensEveryone(`${PREVIEW}/units`)],
+      policyReason(`${PREVIEW}/units`),
+    ],
+    [
+      "a bypass on a subdomain",
+      [...closedToOwner(), opensEveryone(`abc123.${PRODUCTION}`)],
+      policyReason(`abc123.${PRODUCTION}`),
+    ],
+    [
+      "a bypass on a path of a subdomain",
+      [...closedToOwner(), opensEveryone(`abc123.${PRODUCTION}/units`)],
+      policyReason(`abc123.${PRODUCTION}/units`),
+    ],
+    [
+      "a bypass on a wildcard below a subdomain",
+      [...closedToOwner(), opensEveryone(`*.abc123.${PRODUCTION}`)],
+      policyReason(`*.abc123.${PRODUCTION}`),
+    ],
+    [
+      "a bypass whose destination carries a scheme",
+      [...closedToOwner(), opensEveryone(`https://${PRODUCTION}/units`)],
+      policyReason(`https://${PRODUCTION}/units`),
+    ],
+    [
+      "a bypass that names the host in uppercase",
+      [...closedToOwner(), opensEveryone(`ABC123.${PRODUCTION.toUpperCase()}`)],
+      policyReason(`ABC123.${PRODUCTION.toUpperCase()}`),
+    ],
+  ])("refuses %s and names where", (_case, apps, reason) => {
+    expect(evaluateAccessApps(apps, target)).toStrictEqual({
+      closed: false,
+      reason,
+    });
+  });
+
+  test.each([
+    [
+      "an application of another type for the production host",
+      [...closedToOwner(), { ...app([PRODUCTION]), type: "saas" }],
+      PRODUCTION,
+    ],
+    [
+      "an application of another type that is the only one for the host",
+      [{ ...app([PRODUCTION]), type: "bookmark" }, app([PREVIEW])],
+      PRODUCTION,
+    ],
+    [
+      "an application of another type on a subdomain",
+      [...closedToOwner(), { ...app([`abc123.${PRODUCTION}`]), type: "ssh" }],
+      `abc123.${PRODUCTION}`,
+    ],
+    [
+      "an application without a type",
+      [...closedToOwner(), { ...app([PRODUCTION]), type: undefined }],
+      PRODUCTION,
+    ],
+  ])("refuses %s", (_case, apps, host) => {
+    expect(evaluateAccessApps(apps, target)).toStrictEqual({
+      closed: false,
+      reason: `an Access application of another type points at ${host}`,
+    });
+  });
+
+  test.each([
+    ["an empty destination", ""],
+    ["a destination with a space", "abc 123.example.com"],
+    ["a destination that is only a path", "/units"],
+    ["a destination with a port that is not a number", "example.com:port"],
+  ])("refuses %s of an unrelated application", (_case, destination) => {
+    const apps = [...closedToOwner(), app([destination])];
+
+    expect(evaluateAccessApps(apps, target)).toStrictEqual({
+      closed: false,
+      reason: "an Access application destination could not be read",
+    });
+  });
+
   test("says which host is not protected", () => {
     const result = evaluateAccessApps([app([PRODUCTION])], target);
 
@@ -133,12 +261,31 @@ describe("evaluateAccessApps", () => {
     });
   });
 
+  test("says that no application protects the production host when there is none", () => {
+    expect(evaluateAccessApps([], target)).toStrictEqual({
+      closed: false,
+      reason: `no Access application protects ${PRODUCTION}`,
+    });
+  });
+
   test("says which host has a policy that lets in more than the owner", () => {
     const result = evaluateAccessApps(withPreviewInclude(EVERYONE), target);
 
     expect(result).toStrictEqual({
       closed: false,
-      reason: `an Access policy for ${PREVIEW} does not allow only SLW_ACCESS_EMAIL`,
+      reason: policyReason(PREVIEW),
+    });
+  });
+
+  test("says when an application could not be read", () => {
+    const result = evaluateAccessApps(
+      [...closedToOwner(), { policies: [], domain: 1 }],
+      target,
+    );
+
+    expect(result).toStrictEqual({
+      closed: false,
+      reason: "an Access application could not be read",
     });
   });
 });
