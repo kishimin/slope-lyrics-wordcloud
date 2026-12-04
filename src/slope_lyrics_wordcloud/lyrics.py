@@ -232,6 +232,11 @@ def write_atomically(target: Path, data: bytes) -> None:
         raise
 
 
+def cache_key(credit: str, name: str) -> str:
+    """Name a song or a release by the hash of its credit and name, in hex."""
+    return hashlib.sha256(f"{credit}\0{name}".encode()).hexdigest()
+
+
 class LyricsCache:
     """A directory holding fetched lyrics, the only place they may be kept."""
 
@@ -242,7 +247,7 @@ class LyricsCache:
     def store(self, title: str, credit: str, lyrics: str) -> None:
         """Write the lyrics as UTF-8 bytes into a file named after a hash."""
         # A hash instead of the title: titles may hold path separators.
-        key = hashlib.sha256(f"{credit}\0{title}".encode()).hexdigest()
+        key = cache_key(credit, title)
         # Encoding comes first so that a failure leaves nothing on disk. Any source
         # can hand over text without a UTF-8 form, such as a lone surrogate that a
         # JSON escape decodes to, so the check sits here, where every source ends up.
