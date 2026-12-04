@@ -124,8 +124,10 @@ def test_song_lists_and_single_songs_are_fetched_together(
 
     code = main(argv, env=env, cwd=cwd)
 
+    captured = capsys.readouterr()
     assert code == 0
-    assert capsys.readouterr().out == "found=3 not-found=1\n"
+    assert captured.out == "found=3 not-found=1\n"
+    assert captured.err == ""
 
 
 def test_a_relative_song_list_is_read_from_the_working_directory(
@@ -173,6 +175,48 @@ def test_a_wrong_song_list_fetches_and_writes_nothing(
     assert _cached_texts(env) == []
 
 
+def test_a_wrong_second_list_fetches_nothing_from_the_valid_first(
+    cwd: Path,
+    env: dict[str, str],
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Every list is checked before any fetch, so a valid first one is not cached."""
+    valid = _write_list(cwd / "valid.csv", [_row(FIRST)])
+    wrong = _write_list(cwd / "wrong.csv", [_row(SECOND, release_type="ep")])
+
+    code = main(
+        ["fetch", "--songs", str(valid), "--songs", str(wrong)], env=env, cwd=cwd
+    )
+
+    captured = capsys.readouterr()
+    assert code == EXIT_USAGE
+    assert captured.out == ""
+    assert len(captured.err.splitlines()) == 1
+    assert captured.err.startswith("error:")
+    assert _cached_texts(env) == []
+
+
+def test_a_title_repeated_across_two_lists_fetches_nothing(
+    cwd: Path,
+    env: dict[str, str],
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """The same credit and title in two lists is refused, as survey refuses it."""
+    first = _write_list(cwd / "first.csv", [_row(FIRST)])
+    second = _write_list(cwd / "second.csv", [_row(FIRST), _row(SECOND)])
+
+    code = main(
+        ["fetch", "--songs", str(first), "--songs", str(second)], env=env, cwd=cwd
+    )
+
+    captured = capsys.readouterr()
+    assert code == EXIT_USAGE
+    assert captured.out == ""
+    assert len(captured.err.splitlines()) == 1
+    assert captured.err.startswith("error:")
+    assert _cached_texts(env) == []
+
+
 def test_a_missing_song_list_is_a_usage_error(
     cwd: Path,
     env: dict[str, str],
@@ -183,5 +227,7 @@ def test_a_missing_song_list_is_a_usage_error(
 
     captured = capsys.readouterr()
     assert code == EXIT_USAGE
+    assert captured.out == ""
+    assert len(captured.err.splitlines()) == 1
     assert captured.err.startswith("error:")
     assert _cached_texts(env) == []
