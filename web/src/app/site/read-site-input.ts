@@ -44,19 +44,20 @@ const listFrequencyFiles = async (
     .map((name) => `${FREQUENCIES_DIRECTORY}/${kind}/${name}`);
 };
 
-// The messages below name the file and what is wrong with it, never the value
-// found there: a frequency JSON that is off the design's shape may be exactly
-// the one that carries text that must not be shown or logged.
+// The messages below name the file and the kind of problem, never the value
+// or the key found there: a frequency JSON that is off the design's shape may
+// be exactly the one that carries text that must not be shown or logged, and
+// Zod's own messages quote the keys they do not recognize.
 const describeProblem = (error: unknown): string => {
   if (error instanceof ZodError) {
     return error.issues
-      .map((issue) => `${issue.path.join(".") || "(root)"}: ${issue.message}`)
+      .map((issue) => `${issue.path.join(".") || "(root)"}: ${issue.code}`)
       .join("; ");
   }
   return "not valid JSON";
 };
 
-const readFrequency = async (
+const parseFrequencyFile = async (
   inputDir: string,
   relativePath: string,
 ): Promise<Frequency> => {
@@ -68,6 +69,26 @@ const readFrequency = async (
       cause: error,
     });
   }
+};
+
+// The build writes a unit's pages under the unit's own kind and id, while the
+// input is found by the file's place. Requiring the two to agree keeps one
+// unit from being written from two files, or from a file other than the one
+// the analysis wrote for it.
+const placeOf = ({ unit }: Frequency): string =>
+  `${FREQUENCIES_DIRECTORY}/${unit.kind}/${unit.id}${JSON_EXTENSION}`;
+
+const readFrequency = async (
+  inputDir: string,
+  relativePath: string,
+): Promise<Frequency> => {
+  const frequency = await parseFrequencyFile(inputDir, relativePath);
+  if (placeOf(frequency) !== relativePath) {
+    throw new Error(
+      `${relativePath}: the file's place does not match its unit`,
+    );
+  }
+  return frequency;
 };
 
 const findWordcloud = async (
@@ -89,7 +110,7 @@ const findWordcloud = async (
  * there is one, `wordclouds/<kind>/<id>.png`.
  * @param {string} inputDir - The build input directory.
  * @returns {Promise<UnitSource[]>} The units, in the order of their paths.
- * @throws {Error} When there is no frequency JSON, or one does not match the design.
+ * @throws {Error} When there is no frequency JSON, one does not match the design, or one sits where its unit does not belong.
  */
 export const readSiteInput = async (
   inputDir: string,
