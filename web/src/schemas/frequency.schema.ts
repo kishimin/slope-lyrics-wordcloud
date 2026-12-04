@@ -51,8 +51,8 @@ export type Frequency = z.infer<typeof frequencySchema>;
 
 /**
  * Checks a parsed frequency JSON against the design's shape.
- * @param input - The value read from a frequency JSON file.
- * @returns The same data, typed.
+ * @param {unknown} input - The value read from a frequency JSON file.
+ * @returns {Frequency} The same data, typed.
  * @throws {z.ZodError} When a key or a type does not match the design.
  */
 export const parseFrequency = (input: unknown): Frequency =>

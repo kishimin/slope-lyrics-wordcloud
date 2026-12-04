@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import { ZodError } from "zod";
 import {
   dummyFrequency,
   dummySong,
@@ -48,7 +49,7 @@ describe("parseFrequency", () => {
     ],
     ["the stats", { ...dummyFrequency, stats: { ...dummyStats, lines: 1 } }],
   ])("rejects a key the design does not define on %s", (_place, input) => {
-    expect(() => parseFrequency(input)).toThrow();
+    expect(() => parseFrequency(input)).toThrow(ZodError);
   });
 
   test.each([
@@ -71,7 +72,7 @@ describe("parseFrequency", () => {
     ],
     ["the input is not an object", "ダミー"],
   ])("rejects a frequency JSON whose %s", (_reason, input) => {
-    expect(() => parseFrequency(input)).toThrow();
+    expect(() => parseFrequency(input)).toThrow(ZodError);
   });
 
   test.each([
@@ -80,6 +81,8 @@ describe("parseFrequency", () => {
     ["an id with an upper case letter", { ...dummyUnit, id: "Group" }],
     ["an empty id", { ...dummyUnit, id: "" }],
   ])("rejects a unit with %s", (_reason, unit) => {
-    expect(() => parseFrequency({ ...dummyFrequency, unit })).toThrow();
+    expect(() => parseFrequency({ ...dummyFrequency, unit })).toThrow(
+      ZodError,
+    );
   });
 });
