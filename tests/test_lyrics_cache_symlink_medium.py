@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from slope_lyrics_wordcloud.lyrics import LyricsCache
+from slope_lyrics_wordcloud.lyrics import LyricsCache, SourceError, cache_key
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -41,6 +41,24 @@ def test_a_symlinked_entry_is_replaced_without_writing_through_it(
     assert outside.read_bytes() == OUTSIDE_CONTENT
     assert not entry.is_symlink()
     assert entry.read_text(encoding="utf-8") == LYRICS
+
+
+def test_a_symlinked_entry_is_refused_on_read(tmp_path: Path) -> None:
+    """A planted symlink must not make the cache read a file outside it."""
+    cache_dir = tmp_path / "cache"
+    cache_dir.mkdir()
+    outside = tmp_path / "outside.txt"
+    outside.write_text(LYRICS, encoding="utf-8")
+    entry = cache_dir / f"{cache_key(CREDIT, TITLE)}.txt"
+    try:
+        entry.symlink_to(outside)
+    except OSError:
+        pytest.skip("symlinks are not available on this machine")
+
+    with pytest.raises(SourceError) as raised:
+        LyricsCache(cache_dir).read(TITLE, CREDIT)
+
+    assert "QZXDUMMYMARKER" not in str(raised.value)
 
 
 def test_a_failed_write_leaves_neither_a_temporary_file_nor_an_entry(
