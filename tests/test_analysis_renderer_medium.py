@@ -48,9 +48,10 @@ def test_the_corners_are_opaque_white() -> None:
 def test_the_words_are_drawn() -> None:
     """The picture is not blank: some pixel is not white."""
     with Image.open(io.BytesIO(render_png(FREQUENCIES))) as image:
-        lowest = [low for low, _ in image.convert("RGB").getextrema()]
+        colors = image.convert("RGB").getcolors(maxcolors=WIDTH * HEIGHT)
 
-    assert min(lowest) < WHITE[0]
+    assert colors is not None
+    assert len(colors) > 1
 
 
 def test_the_same_frequencies_give_the_same_bytes() -> None:
@@ -62,7 +63,7 @@ def test_the_working_directory_does_not_change_the_picture(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """The font is found from the package, not from the directory the command runs in."""
+    """The font is found from the package, not from the working directory."""
     expected = render_png(FREQUENCIES)
     monkeypatch.chdir(tmp_path)
 

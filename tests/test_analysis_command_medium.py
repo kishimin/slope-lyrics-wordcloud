@@ -50,7 +50,7 @@ SONG_ENTRIES = [
 class RecordingTokenizer:
     """Take the words of a lyric from its spaces, and remember what it was given."""
 
-    texts: list[str] = field(default_factory=list)
+    texts: list[str] = field(default_factory=list[str])
 
     def __call__(self, text: str) -> list[Morpheme]:
         """Return every space-separated word as a noun."""
@@ -62,7 +62,9 @@ class RecordingTokenizer:
 class RecordingRenderer:
     """Stand in for the word cloud: remember the frequencies, return fake bytes."""
 
-    calls: list[list[tuple[str, int]]] = field(default_factory=list)
+    calls: list[list[tuple[str, int]]] = field(
+        default_factory=list[list[tuple[str, int]]],
+    )
 
     def __call__(self, frequencies: Mapping[str, int]) -> bytes:
         """Return bytes that tell the frequencies they were made from."""
