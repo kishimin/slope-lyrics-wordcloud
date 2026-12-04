@@ -10,34 +10,37 @@ might.
 
 from __future__ import annotations
 
-import argparse
-import hashlib
 import ipaddress
 import json
 import os
-import shutil
 import sys
-import tempfile
 import time
 from dataclasses import dataclass
 from http.client import HTTPException
 from pathlib import Path
-from typing import TYPE_CHECKING, NoReturn, Protocol, cast, override
+from typing import TYPE_CHECKING, Protocol, cast
 from urllib.error import HTTPError
 from urllib.parse import urlencode, urlsplit
 from urllib.request import ProxyHandler, Request, build_opener, urlopen
+
+from slope_lyrics_wordcloud.core import (
+    CREDITS,
+    EXIT_FAILURE,
+    EXIT_USAGE,
+    LyricsCache,
+    SourceError,
+    UsageError,
+    UsageErrorParser,
+    fail,
+    resolve_cache_dir,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
     from http.client import HTTPResponse
 
-EXIT_FAILURE = 1
-EXIT_USAGE = 2
-
 COMMAND_FETCH = "fetch"
 COMMAND_CLEAR_CACHE = "clear-cache"
-# The credits of docs/design.md, "グループと名義".
-CREDITS = ("乃木坂46", "欅坂46", "櫻坂46", "けやき坂46", "日向坂46")
 
 USER_AGENT = (
     "slope-lyrics-wordcloud (https://github.com/kishimin/slope-lyrics-wordcloud)"
@@ -51,17 +54,8 @@ SOURCE_LRCLIB = "lrclib"
 SOURCE_DIRECTORY = "directory"
 SOURCES = (SOURCE_LRCLIB, SOURCE_DIRECTORY)
 DEFAULT_LRCLIB_URL = "https://lrclib.net"
-DEFAULT_CACHE_DIR = Path(".cache") / "lyrics"
 
 type Transport = Callable[[str, Mapping[str, str]], bytes]
-
-
-class SourceError(Exception):
-    """A source answered in a way that cannot be used."""
-
-
-class UsageError(Exception):
-    """The settings or the arguments are wrong."""
 
 
 @dataclass(frozen=True)
@@ -103,44 +97,8 @@ def load_settings(env: Mapping[str, str], cwd: Path) -> Settings:
         source=source,
         source_dir=cwd / source_dir_setting if source_dir_setting else None,
         lrclib_url=lrclib_url,
-        cache_dir=_cache_dir(env, cwd),
+        cache_dir=resolve_cache_dir(env, cwd),
     )
-
-
-def _default_cache_dir(cwd: Path) -> Path:
-    """Resolve `.cache/lyrics` below the working directory, refusing a redirect."""
-    # A symlink at `.cache` or `.cache/lyrics` would make another directory the
-    # cache root, and clear-cache would empty it. The working directory itself may
-    # be reached through a link, so it is resolved on both sides of the comparison.
-    location = cwd / DEFAULT_CACHE_DIR
-    resolved = location.resolve()
-    redirected = (
-        location.is_symlink()
-        or location.parent.is_symlink()
-        or resolved != cwd.resolve() / DEFAULT_CACHE_DIR
-    )
-    if redirected:
-        message = "the default cache .cache/lyrics must not be a symlink"
-        raise UsageError(message)
-    return resolved
-
-
-def _cache_dir(env: Mapping[str, str], cwd: Path) -> Path:
-    """Resolve the cache location, which may only be moved below $RUNNER_TEMP."""
-    cache_setting = env.get("SLW_LYRICS_CACHE_DIR")
-    if not cache_setting:
-        return _default_cache_dir(cwd)
-    runner_temp_setting = env.get("RUNNER_TEMP")
-    if not runner_temp_setting:
-        message = "SLW_LYRICS_CACHE_DIR needs RUNNER_TEMP to be set"
-        raise UsageError(message)
-    runner_temp = (cwd / runner_temp_setting).resolve()
-    cache_dir = (cwd / cache_setting).resolve()
-    # The runner temp itself is refused: clearing it would delete more than the cache.
-    if runner_temp not in cache_dir.parents:
-        message = "SLW_LYRICS_CACHE_DIR must be a directory below RUNNER_TEMP"
-        raise UsageError(message)
-    return cache_dir
 
 
 class LyricsSource(Protocol):
@@ -214,56 +172,6 @@ class DirectorySource:
             message = "a lyrics file could not be read"
             raise SourceError(message) from None
         return lyrics or None
-
-
-def write_atomically(target: Path, data: bytes) -> None:
-    """Put the bytes at the target as a new regular file, never through a link."""
-    # Writing to the target itself would follow a symlink an entry was swapped for,
-    # and put lyrics in the file it points to, outside the cache. A new file made
-    # in the same directory is renamed over the target instead: the rename replaces
-    # a link rather than following it, and an interrupted write leaves no half file.
-    descriptor, temporary = tempfile.mkstemp(dir=target.parent, suffix=".tmp")
-    try:
-        with os.fdopen(descriptor, "wb") as handle:
-            handle.write(data)
-        Path(temporary).replace(target)
-    except BaseException:
-        Path(temporary).unlink(missing_ok=True)
-        raise
-
-
-class LyricsCache:
-    """A directory holding fetched lyrics, the only place they may be kept."""
-
-    def __init__(self, directory: Path) -> None:
-        """Remember the cache directory, which need not exist yet."""
-        self._directory = directory
-
-    def store(self, title: str, credit: str, lyrics: str) -> None:
-        """Write the lyrics as UTF-8 bytes into a file named after a hash."""
-        # A hash instead of the title: titles may hold path separators.
-        key = hashlib.sha256(f"{credit}\0{title}".encode()).hexdigest()
-        # Encoding comes first so that a failure leaves nothing on disk. Any source
-        # can hand over text without a UTF-8 form, such as a lone surrogate that a
-        # JSON escape decodes to, so the check sits here, where every source ends up.
-        try:
-            data = lyrics.encode("utf-8")
-        except UnicodeEncodeError:
-            # Chaining the encode error would print the character in a traceback.
-            message = "the lyrics cannot be encoded as UTF-8"
-            raise SourceError(message) from None
-        self._directory.mkdir(parents=True, exist_ok=True)
-        write_atomically(self._directory / f"{key}.txt", data)
-
-    def clear(self) -> None:
-        """Remove everything in the cache directory, keeping the directory."""
-        if not self._directory.is_dir():
-            return
-        for child in self._directory.iterdir():
-            if child.is_dir() and not child.is_symlink():
-                shutil.rmtree(child)
-            else:
-                child.unlink()
 
 
 def _is_loopback(url: str) -> bool:
@@ -363,15 +271,6 @@ def build_source(settings: Settings) -> LyricsSource:
     return LrclibSource(settings.lrclib_url, transport=urlopen_transport)
 
 
-class UsageErrorParser(argparse.ArgumentParser):
-    """An argument parser that reports mistakes as usage errors, not by exiting."""
-
-    @override
-    def error(self, message: str) -> NoReturn:
-        """Raise instead of printing a usage text and exiting."""
-        raise UsageError(message)
-
-
 def _build_parser() -> UsageErrorParser:
     """Describe the command line."""
     parser = UsageErrorParser(prog="python -m slope_lyrics_wordcloud.lyrics")
@@ -424,7 +323,7 @@ def main(
         if args.command == COMMAND_CLEAR_CACHE:
             # Only the cache location counts here: a source setting left behind
             # must not stand in the way of deleting the lyrics.
-            LyricsCache(_cache_dir(environment, directory)).clear()
+            LyricsCache(resolve_cache_dir(environment, directory)).clear()
         else:
             settings = load_settings(environment, directory)
             pairs = cast("list[list[str]]", args.song)
@@ -439,12 +338,6 @@ def main(
         # cache, so only a fixed message is reported.
         return fail("the cache could not be written or cleared", EXIT_FAILURE)
     return 0
-
-
-def fail(error: object, code: int) -> int:
-    """Report the error on stderr and return the exit code."""
-    sys.stderr.write(f"error: {error}\n")
-    return code
 
 
 if __name__ == "__main__":

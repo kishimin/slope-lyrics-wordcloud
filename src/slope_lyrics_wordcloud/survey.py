@@ -9,18 +9,14 @@ they are neither cached nor written to the report or to the standard output.
 from __future__ import annotations
 
 import contextlib
-import csv
 import json
 import os
-import re
 import sys
-from dataclasses import dataclass
-from datetime import date
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
+from slope_lyrics_wordcloud.core import write_atomically
 from slope_lyrics_wordcloud.lyrics import (
-    CREDITS,
     EXIT_FAILURE,
     EXIT_USAGE,
     SourceError,
@@ -29,79 +25,14 @@ from slope_lyrics_wordcloud.lyrics import (
     build_source,
     fail,
     load_settings,
-    write_atomically,
 )
+from slope_lyrics_wordcloud.songlist import read_song_lists
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping, Sequence
+    from collections.abc import Mapping, Sequence
 
     from slope_lyrics_wordcloud.lyrics import Settings
-
-# The columns of a song list, in order (docs/design.md, "楽曲一覧").
-HEADER = (
-    "title",
-    "credit",
-    "release",
-    "release_type",
-    "track_type",
-    "release_date",
-    "generation",
-)
-RELEASE_TYPES = ("single", "album", "digital")
-TRACK_TYPES = ("title", "coupling", "album")
-_DATE_FORM = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
-_GENERATION_FORM = re.compile(r"[1-9][0-9]*")
-
-
-@dataclass(frozen=True)
-class Song:
-    """A song to look up: its title and the credit it was released under."""
-
-    title: str
-    credit: str
-
-
-def _is_not_empty(value: str) -> bool:
-    return value != ""
-
-
-def _is_credit(value: str) -> bool:
-    return value in CREDITS
-
-
-def _is_release_type(value: str) -> bool:
-    return value in RELEASE_TYPES
-
-
-def _is_track_type(value: str) -> bool:
-    return value in TRACK_TYPES
-
-
-def _is_calendar_date(value: str) -> bool:
-    """Tell whether the value is a real date written as `YYYY-MM-DD`."""
-    if not _DATE_FORM.fullmatch(value):
-        return False
-    try:
-        date.fromisoformat(value)
-    except ValueError:
-        return False
-    return True
-
-
-def _is_blank_or_generation(value: str) -> bool:
-    return value == "" or _GENERATION_FORM.fullmatch(value) is not None
-
-
-# The form each column's value must have (docs/design.md, "楽曲一覧").
-_VALUE_FORMS: dict[str, Callable[[str], bool]] = {
-    "title": _is_not_empty,
-    "credit": _is_credit,
-    "release": _is_not_empty,
-    "release_type": _is_release_type,
-    "track_type": _is_track_type,
-    "release_date": _is_calendar_date,
-    "generation": _is_blank_or_generation,
-}
+    from slope_lyrics_wordcloud.songlist import Song
 
 
 def _build_parser() -> UsageErrorParser:
@@ -121,47 +52,6 @@ def _build_parser() -> UsageErrorParser:
         help="where to write the coverage report",
     )
     return parser
-
-
-def _read_song_list(path: Path) -> list[Song]:
-    """Read and check one song list, which holds the songs of a single credit."""
-    try:
-        # utf-8-sig drops the BOM that spreadsheet software puts before the header.
-        with path.open(encoding="utf-8-sig", newline="") as file:
-            lines = list(csv.reader(file))
-    except (OSError, UnicodeDecodeError, csv.Error):
-        # Their messages may name the path or quote the file, so none is chained.
-        message = f"{path.name} could not be read as a UTF-8 CSV file"
-        raise UsageError(message) from None
-    if lines[:1] != [list(HEADER)]:
-        message = f"the header of {path.name} must be {','.join(HEADER)}"
-        raise UsageError(message)
-    songs: list[Song] = []
-    for number, values in enumerate(lines[1:], start=2):
-        if len(values) != len(HEADER):
-            message = f"{path.name} line {number} must have {len(HEADER)} columns"
-            raise UsageError(message)
-        for column, value in zip(HEADER, values, strict=True):
-            if not _VALUE_FORMS[column](value):
-                message = f"{path.name} line {number}: wrong value for {column}"
-                raise UsageError(message)
-        songs.append(Song(title=values[0], credit=values[1]))
-    if len({song.credit for song in songs}) > 1:
-        message = f"{path.name} must hold the songs of a single credit"
-        raise UsageError(message)
-    return songs
-
-
-def _read_song_lists(paths: Sequence[Path]) -> list[Song]:
-    """Read every song list in order, refusing a title repeated under a credit."""
-    songs = [song for path in paths for song in _read_song_list(path)]
-    if not songs:
-        message = "the song lists hold no song"
-        raise UsageError(message)
-    if len(set(songs)) != len(songs):
-        message = "a title appears twice under the same credit"
-        raise UsageError(message)
-    return songs
 
 
 def _titles_not_found(songs: Sequence[Song], settings: Settings) -> list[str]:
@@ -184,7 +74,7 @@ def main(
         environment = os.environ if env is None else env
         directory = cwd or Path.cwd()
         settings = load_settings(environment, directory)
-        songs = _read_song_lists(
+        songs = read_song_lists(
             [directory / path for path in cast("list[str]", args.songs)],
         )
         not_found = _titles_not_found(songs, settings)

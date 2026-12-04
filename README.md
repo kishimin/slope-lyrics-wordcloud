@@ -16,6 +16,7 @@
 | `uv run poe coverage` | `small` と `medium` のテストでカバレッジを取り、行カバレッジと分岐カバレッジのどちらかが 80% 未満なら失敗する |
 | `uv run poe test-acceptance` | pytest のマーカー `acceptance` のテスト（`acceptance/` 配下）だけを実行する。`test-small`・`test-medium`・`coverage` はこれを実行しない |
 | `uv run poe acceptance-lock <base>` | `<base>` との merge base から HEAD までの `acceptance/` 配下の差分を検査する |
+| `uv run poe analyze --songs <CSV> [--output <dir>]` | 楽曲一覧から集計単位ごとの頻度 JSON とワードクラウド PNG を作る（「解析」を参照） |
 
 ### 抑制コメントの理由
 
@@ -35,3 +36,33 @@ PR では `atdd-unlock-approved` ラベルの有無からこの値を設定す�
 ## 歌詞の置き場所
 
 歌詞のローカルキャッシュは `.cache/lyrics/`、解析結果の出力先は `out/` に置く。どちらも `.gitignore` 済みで、コミットしない。
+
+## 解析
+
+`uv run poe analyze --songs <楽曲一覧の CSV> [--output <ディレクトリ>]` で、集計単位ごとの頻度 JSON とワードクラウド PNG を作る。`--songs` は繰り返せる。`--output` を省略すると作業ディレクトリの `out` に書く。
+歌詞はキャッシュからだけ読み、取得元へは接続しない。標準出力は `units=<N> missing=<K>` の 1 行だけで、歌詞は標準出力にも標準エラーにも出さない。
+
+| ファイル | 内容 |
+| -------- | ---- |
+| `<出力先>/frequencies/<kind>/<id>.json` | 頻度 JSON（語と頻度の上位 100 語、統計値） |
+| `<出力先>/wordclouds/<kind>/<id>.png` | ワードクラウド PNG（1280×720、白背景）。語が 1 つも無い単位には作らない |
+
+ストップワードは `data/stopwords.txt` から読み、環境変数 `SLW_STOPWORDS_FILE` で別のファイルに差し替えられる。
+入出力の形と終了コードは `docs/design.md` の「解析のコマンド」に従う。
+
+### 移植元
+
+解析と画像の生成は、blog-wordcloud の `services/analysis/analyze.py`（コミット `7587ff9`）を移植元とする。
+移植元から変えた点は次のとおりである。
+
+- 語を表層形ではなく辞書形で数える。
+- ストップワードをコードの定数ではなくファイルで管理する。
+- PNG の乱数（`random_state`）を固定する。
+- PNG を歌詞のテキストではなく語の頻度から作る。
+
+移植元にあるブログ向けの処理（HTML タグ・URL の除去、人名の保護）は、歌詞には無いため移植していない。
+
+### フォントのライセンス
+
+ワードクラウドの文字は IPAex ゴシック（`assets/fonts/ipaexg.ttf`）で描く。移植元と同じファイルである。
+このフォントは IPA フォントライセンスv1.0 のもとで配布されており、ライセンス文を `assets/fonts/IPA_Font_License_Agreement_v1.0.txt` に同梱している。
