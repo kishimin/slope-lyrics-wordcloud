@@ -36,6 +36,33 @@ jobs:
       - run: uv run poe test-medium
       - run: uv run poe coverage
 
+  # The viewer under web/. It never runs `bun run deploy`: deploying needs a
+  # Cloudflare account and is the owner's work (docs/deploy.md).
+  viewer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - run: bunx playwright install --with-deps chromium
+      # The build needs an input, and CI has no analysis output: the dummy
+      # units stand in for it.
+      - name: Write a dummy build input
+        run: bun web/scripts/write-sample-input.ts "$RUNNER_TEMP/site-input"
+      - run: bun run format:check
+      - run: bun run lint
+      - run: bun run lint:markup
+      - run: bun run typecheck
+      - run: bun run test:small
+      - run: bun run test:medium
+      - run: bun run test:storybook
+      - run: bun run test:coverage
+      - run: bun run e2e
+      - run: bun run build
+        env:
+          SLW_SITE_INPUT_DIR: ${{ runner.temp }}/site-input
+
   acceptance:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -45,6 +72,10 @@ jobs:
         with:
           enable-cache: false
       - run: uv sync
+      # The viewer's acceptance tests run the bun scripts and a browser.
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - run: bunx playwright install --with-deps chromium
       - run: uv run poe test-acceptance
 
   acceptance-lock:
