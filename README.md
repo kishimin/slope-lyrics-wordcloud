@@ -18,6 +18,28 @@
 | `uv run poe acceptance-lock <base>` | `<base>` との merge base から HEAD までの `acceptance/` 配下の差分を検査する |
 | `uv run poe analyze --songs <CSV> [--output <dir>]` | 楽曲一覧から集計単位ごとの頻度 JSON とワードクラウド PNG を作る（「解析」を参照） |
 
+### 画面（`web/`）
+
+画面は [Bun](https://bun.sh/) のワークスペースで、コマンドはリポジトリのルートで `bun run <スクリプト>` として実行する。
+初回は `bun install` で依存関係を入れ、`bunx playwright install chromium` で e2e とストーリーのテストに使うブラウザを入れる。
+
+| コマンド | 内容 |
+| -------- | ---- |
+| `bun run format:check` | Prettier で整形済みかを検査する |
+| `bun run lint` | oxlint の後に ESLint（Zipnami の規則と typescript-eslint の `strictTypeChecked`・`stylisticTypeChecked`）を実行する |
+| `bun run lint:markup` | markuplint で JSX のマークアップを検査する |
+| `bun run typecheck` | TypeScript（strict）で型を検査する |
+| `bun run test:small` | Vitest の Small のテスト（`*.small.test.ts(x)`）を実行する |
+| `bun run test:medium` | Vitest の Medium のテスト（`*.medium.test.ts(x)`）を実行する |
+| `bun run test:storybook` | Storybook のストーリーを Vitest で検査する |
+| `bun run test:coverage` | Small と Medium のカバレッジを測り、行と分岐のどちらかが 80% 未満なら失敗する |
+| `bun run e2e` | Playwright でビルドした画面を検査する |
+| `bun run build` | 解析の出力（`SLW_SITE_INPUT_DIR`、既定は `out`）から `web/dist/` に静的サイトを作る。入力が空または形に合わないときは何も書かずに失敗する |
+| `bun run deploy` | Access が本番・プレビューの両方を本人だけに制限していることを確かめてから、`web/dist/` を Cloudflare Pages へデプロイする（`docs/deploy.md`） |
+
+`bun run deploy` は、公開ゲートが閉じていない限り何もデプロイしない。**一般公開は #8（利用許諾の確認）が閉じるまで行わない。**
+`web/dist/` と `out/` はコミットしない。
+
 ### 抑制コメントの理由
 
 `# noqa`、`# type: ignore`、`# pyright: ignore` は、同じ行でその後に `# ` で始まる空でない理由を書く。
