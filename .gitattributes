@@ -1,0 +1,10 @@
+# Line endings are LF in the index and in the working tree, on every platform.
+#
+# Without this, core.autocrlf on Windows checks files out as CRLF while the
+# formatter (Prettier) expects LF, so the format check fails on a checkout that
+# CI accepts.
+* text=auto eol=lf
+
+# Binary files git must not touch.
+*.png binary
+*.ttf binary

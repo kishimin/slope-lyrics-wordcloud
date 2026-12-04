@@ -322,6 +322,85 @@
 | 解析   | ruff format、ruff の lint（`select = ["ALL"]` を基準にする。外してよいのは、ruff のドキュメントが formatter と衝突すると挙げる規則（W191、E111、E114、E117、D206、D300、Q000〜Q003、COM812、COM819、ISC001、ISC002）、互いに両立しない規則の組（D203 と D211、D212 と D213）の片方、テストのファイルでの S101 だけ）、pyright の strict、pytest（サイズ別。small はファイル・ネットワーク・他プロセスを使わない。medium はファイル・他のローカルプロセス・localhost を使ってよいが、外部のネットワークは使わない）。コマンドは poethepoet のタスクとして `uv run poe <タスク名>` で実行する |
 | 共通   | カバレッジの全体サマリーの行カバレッジと分岐カバレッジが 80% 未満なら CI を失敗させる。lint の抑制コメントには理由を必須とする（Python では、同じ行で抑制コメントの後に `# ` で始まる理由を書く） |
 
+画面の ESLint の下限は、Zipnami の `apps/web/frontend/eslint.config.mjs`（`main` のコミット `735a6ea`）が有効にしている規則のすべてである。
+共有の設定（`@eslint/js`・typescript-eslint・eslint-plugin-react・eslint-plugin-import・eslint-plugin-jsdoc・eslint-plugin-storybook・eslint-plugin-testing-library・@vitest/eslint-plugin の推奨設定）、
+個別に指定した規則、Zipnami 独自の規則（`eslint-rules/` の 9 規則。ファイルを写して使う）を含み、どの規則も Zipnami と同じ対象ファイルに、Zipnami 以上の重さ（Zipnami が `warn` なら `warn` 以上、`error` なら `error`）で効かせる。
+typescript-eslint は `recommended` と `recommendedTypeChecked` に代えて、それらを含む `strictTypeChecked` と `stylisticTypeChecked` を使う。
+
+## 画面
+
+頻度 JSON とワードクラウド PNG を表示する静的サイトである。Bun のワークスペースの `web/` に置き、コマンドはリポジトリのルートで `bun run <スクリプト名>` として実行する。
+
+| スクリプト       | 内容                                                                                  |
+| ---------------- | ------------------------------------------------------------------------------------- |
+| `format:check`   | Prettier の検査                                                                       |
+| `lint`           | oxlint の後に ESLint                                                                  |
+| `lint:markup`    | markuplint                                                                            |
+| `typecheck`      | TypeScript（strict）の型検査                                                          |
+| `test:eslint`    | `eslint-rules/` の 9 規則の RuleTester のテストと、規則が対象ファイルに効く設定の検査 |
+| `test:small`     | Vitest の Small のテスト（`*.small.test.ts(x)`）                                      |
+| `test:medium`    | Vitest の Medium のテスト（`*.medium.test.ts(x)`）                                    |
+| `test:storybook` | Storybook のストーリーを Vitest で検査                                                |
+| `test:coverage`  | Small と Medium のテストのカバレッジを測り、行と分岐のどちらかが 80% 未満なら失敗する |
+| `e2e`            | Playwright でビルドした画面を検査                                                     |
+| `build`          | 画面をビルドする                                                                      |
+| `deploy`         | ビルドした画面を Cloudflare Pages へデプロイする（「デプロイ」を参照）                |
+
+どのスクリプトも、検査やテストが失敗したら 0 以外で終わる。`pull_request` の CI は `deploy` 以外のすべてを実行する。
+
+### ビルドの入力
+
+`build` は、解析のコマンドの出力先と同じ形のディレクトリを入力に取る。場所は環境変数 `SLW_SITE_INPUT_DIR` で指定し、未設定または空文字ならリポジトリのルートの `out` である。
+
+- `<入力>/frequencies/<kind>/<id>.json` を頻度 JSON、`<入力>/wordclouds/<kind>/<id>.png` をその単位のワードクラウド PNG として読む。
+- 頻度 JSON が 1 つも無いとき、または頻度 JSON が「解析のコマンド」の形（キー・型）に合わないときは、何も書き出さずに 0 以外で終わる。形に無いキーを持つ JSON も誤りとする（画面へ歌詞が紛れ込む経路を作らないため）。
+- 頻度 JSON の置き場所 `frequencies/<kind>/<id>.json` は、その JSON の `unit.kind` と `unit.id` と一致しなければならない。一致しないとき、および 2 つのファイルが同じ単位を名乗るときは、何も書き出さずに 0 以外で終わる。出力先は `unit.kind` と `unit.id` から決まり、入力は置き場所で見つかるため、食い違いを許すと別の単位のページを上書きする。
+- 誤りの報告は、ファイルの場所と誤りの種類だけを示す。値やキー名は出さない（歌詞が標準エラーや CI のログへ出る経路を作らないため）。
+- 入力はビルドのたびに渡す。頻度 JSON・PNG・ビルドの出力（`web/dist/`）はリポジトリへコミットしない（`.gitignore` 済み）。
+
+### ビルドの出力
+
+出力先は `web/dist/` である。JavaScript を実行しなくても内容が読めるよう、ページはビルド時に HTML として書き出す。
+
+| ページ   | ファイル                          | 内容                                                         |
+| -------- | --------------------------------- | ------------------------------------------------------------ |
+| 一覧     | `web/dist/index.html`             | すべての集計単位を種類ごとに並べ、各単位のページへリンクする |
+| 集計単位 | `web/dist/units/<kind>/<id>.html` | 表示名、ワードクラウド画像、上位語の表、統計値               |
+
+集計単位のページは次を表示する。
+
+- ワードクラウド画像: `web/dist/wordclouds/<kind>/<id>.png`（入力の PNG の写し）を `<img>` で表示する。PNG が無い単位（`words` が空の単位）は、`<img>` を置かず、本文に「表示する語がありません」と書く。
+- 上位語の表: 頻度 JSON の `words` を、その順に 1 行 1 語で、順位・語・頻度の列で表示する。`words` に無い語は表示しない。
+- 統計値: 曲数・延べ語数・異なり語数・未取得曲数（頻度 JSON の `stats`）。
+
+## デプロイ
+
+`bun run deploy` は `web/dist/` を wrangler（`wrangler pages deploy`）で Cloudflare Pages のプロジェクトへデプロイする。手順は `docs/deploy.md` に書く。
+
+| 環境変数                  | 内容                                                                                             |
+| ------------------------- | ------------------------------------------------------------------------------------------------ |
+| `CLOUDFLARE_API_TOKEN`    | Pages の編集と Access の読み取りの権限を持つ API トークン                                        |
+| `CLOUDFLARE_ACCOUNT_ID`   | アカウント ID                                                                                    |
+| `SLW_PAGES_PROJECT`       | Pages のプロジェクト名                                                                           |
+| `SLW_ACCESS_EMAIL`        | 閲覧を許可する、ただ 1 つのメールアドレス                                                        |
+| `CLOUDFLARE_API_BASE_URL` | Cloudflare API の基底 URL（wrangler と同じ変数）。既定は `https://api.cloudflare.com/client/v4` |
+
+### 公開ゲートの検査
+
+`deploy` は wrangler を呼ぶ前に、Cloudflare API（`GET /accounts/<アカウント ID>/access/apps`）で Access の設定を読み、次をすべて満たすときだけデプロイする。
+
+- 上の環境変数のうち、既定を持たない 4 つがすべて設定されている（空文字は未設定とみなす）。
+- 本番のホスト名 `<プロジェクト>.pages.dev` と、プレビューのホスト名 `*.<プロジェクト>.pages.dev` のそれぞれを、パスを限らずに保護するアプリケーションがある。
+- Access はより具体的なアプリケーションを優先する。そのため、`<プロジェクト>.pages.dev` またはそのサブドメイン（`abc123.<プロジェクト>.pages.dev`、`*.abc123.<プロジェクト>.pages.dev` など）を、パス付き（`<プロジェクト>.pages.dev/units` など）でも、宛先（`domain`・`self_hosted_domains`・`destinations`）のどれかに持つアプリケーションは、すべて検査の対象にする。
+- 検査の対象のアプリケーションは、すべて種類が `self_hosted` である。ほかの種類は保護と数えず、その宛先がこれらのホスト名に届くときはデプロイしない。
+- 検査の対象のアプリケーションの宛先（`destinations`）に `overrides` が 1 つでもあるときは、デプロイしない。`{"behavior":"public","path_pattern":"/units/*"}` のように、一致するパスを公開にできるうえ、Access が保たれるかを確かめられないためである。
+- 検査の対象のアプリケーションのポリシーがすべて `allow` で、許可する対象が `SLW_ACCESS_EMAIL` のメールアドレス 1 つだけである（`everyone`・メールのドメイン・`bypass` などを含まない）。
+- 本番・プレビューの各ホスト名を保護するかは、Cloudflare が実際に使う宛先で決める。`destinations` があればその公開の宛先だけ、なければ `self_hosted_domains`、それもなければ `domain` を使う（Cloudflare は `destinations` があると `self_hosted_domains` を無視する）。一方、届くかどうかの判定は、どの欄に書かれた値も使う。無視される欄のせいで拒否を逃さないためである。
+- 宛先がホスト名として読めないアプリケーションが 1 つでもあるときは、デプロイしない。どこへ届くか分からないため、無関係に見えるアプリケーションも含める。
+- アプリケーションの一覧は全ページを読む。応答に `result_info.total_pages` が無いとき、または 100 ページを超えるときは、全体を読み切れたと見なさず、デプロイしない。
+
+満たさないとき（環境変数が足りない、API が失敗した、応答が読めない、上の条件に合わない）は、wrangler を呼ばず、標準エラーに `error:` で始まる行を 1 行出して 0 以外で終わる。公開ゲートの既定は「閉じている」である。
+
 ## 未決事項
 
 | 項目                         | 決まる場所 | 質問                                                                                                         |

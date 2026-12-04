@@ -1,0 +1,23 @@
+{
+  "name": "slope-lyrics-wordcloud",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "web"
+  ],
+  "scripts": {
+    "format:check": "bun run --cwd web format:check",
+    "lint": "bun run --cwd web lint",
+    "lint:markup": "bun run --cwd web lint:markup",
+    "typecheck": "bun run --cwd web typecheck",
+    "test:eslint": "bun run --cwd web test:eslint",
+    "test:small": "bun run --cwd web test:small",
+    "test:medium": "bun run --cwd web test:medium",
+    "test:storybook": "bun run --cwd web test:storybook",
+    "test:coverage": "bun run --cwd web test:coverage",
+    "e2e": "bun run --cwd web e2e",
+    "build": "bun run --cwd web build",
+    "deploy": "bun run --cwd web deploy"
+  }
+}
