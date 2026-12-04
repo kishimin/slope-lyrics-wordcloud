@@ -469,3 +469,32 @@ def test_a_tokenizer_error_fails_without_quoting_the_lyrics(
 
     assert_failed(code, capsys)
     assert not setup.output.exists()
+
+
+@pytest.mark.parametrize("error", [OSError, RuntimeError])
+def test_a_renderer_error_is_not_reported_as_a_write_failure(
+    setup: Setup,
+    capsys: pytest.CaptureFixture[str],
+    error: type[Exception],
+) -> None:
+    """Drawing and writing fail for different reasons, so the messages differ."""
+
+    def explode(_frequencies: Mapping[str, int]) -> bytes:
+        raise error("QZXDUMMYMARKER")
+
+    code = main(
+        ["--songs", str(setup.songs), "--output", str(setup.output)],
+        env=setup.env,
+        cwd=setup.cwd,
+        tokenize=setup.tokenizer,
+        render=explode,
+    )
+
+    captured = capsys.readouterr()
+    assert code == EXIT_FAILURE
+    assert captured.out == ""
+    lines = captured.err.splitlines()
+    assert len(lines) == 1, lines
+    assert lines[0].startswith("error:"), lines
+    assert "written" not in captured.err
+    assert "QZXDUMMYMARKER" not in captured.err
