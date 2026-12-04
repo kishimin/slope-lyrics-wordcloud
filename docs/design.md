@@ -408,6 +408,8 @@ typescript-eslint は `recommended` と `recommendedTypeChecked` に代えて、
 
 - 起動は `schedule`（cron `0 18 * * 0`。毎週月曜 3:00 JST の週 1 回）と `workflow_dispatch` だけである。
 - `permissions` は `contents: read` だけにする。リポジトリへ書き込む手段を持たない。
+- このジョブはデプロイの API トークンを持つため、デプロイより先に動くものを固定する。アクションはコミット SHA で指定し（タグは書き換えられるため）、checkout は認証情報を残さず（`persist-credentials: false`）、Bun の準備はキャッシュを使わない（`no-cache: true`。ジョブの外へ何も持ち出さないため）。Python の依存の固定（`uv.lock`）は #19 で行う。
+- 下の 4 つのステップの前に、準備として checkout、uv と依存の導入（`uv sync`）、Bun と依存の導入（`bun install --frozen-lockfile`）を行う。
 - 1 つのジョブの中で、次のステップをこの順に実行する。どのステップも失敗すればジョブが失敗し、後のステップを実行しない（`continue-on-error`・`if: always()`・`|| true` などで失敗を打ち消さない）。
 
 | 順 | ステップ                       | コマンド                                                                                         |
