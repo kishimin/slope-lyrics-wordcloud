@@ -9,7 +9,9 @@ const GROUP_PAGE = `/units/${dummyUnit.kind}/${dummyUnit.id}.html`;
 const SONG_PAGE = "/units/song/song-0123456789abcdef.html";
 const HEADER_ROWS = 1;
 
-test("the index links every unit to its page", async ({ viewerPage }) => {
+test("the link for a unit on the index opens that unit's page", async ({
+  viewerPage,
+}) => {
   await viewerPage.navigate("/index.html");
   await viewerPage.unitLink(dummyUnit.name).click();
 
@@ -32,9 +34,14 @@ test("a unit page lists a row per word and its stats", async ({
   await expect(viewerPage.tableRows()).toHaveCount(
     dummyWords.length + HEADER_ROWS,
   );
-  await expect(viewerPage.statValues()).toHaveText(
-    Object.values(dummyStats).map(String),
-  );
+  // Written out in the order the page lists them, so that a reordering fails
+  // here instead of following whatever order the fixture's keys happen to have.
+  await expect(viewerPage.statValues()).toHaveText([
+    String(dummyStats.songs),
+    String(dummyStats.tokens),
+    String(dummyStats.types),
+    String(dummyStats.missing),
+  ]);
 });
 
 test("a unit without a word cloud shows no image and says so", async ({

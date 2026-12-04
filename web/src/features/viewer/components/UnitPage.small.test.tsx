@@ -41,6 +41,24 @@ describe("UnitPage", () => {
     expect(textNodes(view)).toContain(NO_WORDS);
   });
 
+  // The image and the message follow the PNG alone: a unit can have words in
+  // its frequency JSON and still have no PNG, or the other way round.
+  test("shows no image and says there are no words to show when the unit has words but no word cloud", () => {
+    const view = pageHtml(null);
+
+    expect(imageSources(view)).toStrictEqual([]);
+    expect(textNodes(view)).toContain(NO_WORDS);
+    expect(dataRows(view)).toHaveLength(dummyFrequency.words.length);
+  });
+
+  test("shows the image and not the message when the unit has a word cloud but no words", () => {
+    const view = pageHtml(WORDCLOUD_SRC, []);
+
+    expect(imageSources(view)).toStrictEqual([WORDCLOUD_SRC]);
+    expect(textNodes(view)).not.toContain(NO_WORDS);
+    expect(dataRows(view)).toStrictEqual([]);
+  });
+
   test("lists one table row per word in order with its rank, the word and its count", () => {
     expect(dataRows(pageHtml(WORDCLOUD_SRC))).toStrictEqual([
       ["1", "ダミー語一", "5"],
