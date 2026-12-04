@@ -401,13 +401,15 @@ def test_a_missing_songs_argument_is_rejected(
 
 
 def assert_failed(code: int, capsys: pytest.CaptureFixture[str]) -> None:
-    """Check exit code 1, one `error:` line and an empty stdout."""
+    """Check exit code 1, one `error:` line without lyrics and an empty stdout."""
     captured = capsys.readouterr()
     assert code == EXIT_FAILURE, captured.err
     assert captured.out == ""
     lines = captured.err.splitlines()
     assert len(lines) == 1, lines
     assert lines[0].startswith("error:"), lines
+    assert LYRICS_FIRST not in captured.err
+    assert LYRICS_SECOND not in captured.err
 
 
 def test_a_cache_entry_that_cannot_be_read_fails(
@@ -446,3 +448,24 @@ def test_an_output_that_cannot_be_written_fails(
     setup.output.write_text("a file", encoding="utf-8")
 
     assert_failed(run(setup), capsys)
+
+
+def test_a_tokenizer_error_fails_without_quoting_the_lyrics(
+    setup: Setup,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """A third-party error that repeats its input must not reach the output."""
+
+    def explode(text: str) -> list[Morpheme]:
+        raise RuntimeError(text)
+
+    code = main(
+        ["--songs", str(setup.songs), "--output", str(setup.output)],
+        env=setup.env,
+        cwd=setup.cwd,
+        tokenize=explode,
+        render=setup.renderer,
+    )
+
+    assert_failed(code, capsys)
+    assert not setup.output.exists()
