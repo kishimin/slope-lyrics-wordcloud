@@ -1,6 +1,7 @@
 """Fetch lyrics into the local cache and clear it again.
 
-Run as `python -m slope_lyrics_wordcloud.lyrics fetch --song TITLE CREDIT` or
+Run as `python -m slope_lyrics_wordcloud.lyrics fetch --song TITLE CREDIT`,
+`python -m slope_lyrics_wordcloud.lyrics fetch --songs CSV` or
 `python -m slope_lyrics_wordcloud.lyrics clear-cache`.
 
 Lyrics are copyrighted. They may only be held in the cache directory, so no
@@ -34,8 +35,10 @@ from slope_lyrics_wordcloud.core import (
     fail,
     resolve_cache_dir,
 )
+from slope_lyrics_wordcloud.songlist import read_song_lists
 
 if TYPE_CHECKING:
+    import argparse
     from collections.abc import Callable, Mapping, Sequence
     from http.client import HTTPResponse
 
@@ -280,12 +283,33 @@ def _build_parser() -> UsageErrorParser:
         "--song",
         nargs=2,
         action="append",
-        required=True,
         metavar=("TITLE", "CREDIT"),
         help="a song to fetch; repeatable",
     )
+    fetch.add_argument(
+        "--songs",
+        action="append",
+        metavar="CSV",
+        help="a song list whose songs are fetched; repeatable",
+    )
     commands.add_parser(COMMAND_CLEAR_CACHE, help="delete everything in the cache")
     return parser
+
+
+def _requested_songs(args: argparse.Namespace, cwd: Path) -> list[tuple[str, str]]:
+    """Collect the songs of `--song` and of every `--songs` list."""
+    pairs = cast("list[list[str]] | None", args.song) or []
+    paths = cast("list[str] | None", args.songs) or []
+    if not pairs and not paths:
+        message = "fetch needs --song or --songs"
+        raise UsageError(message)
+    songs = [(title, credit) for title, credit in pairs]
+    if paths:
+        songs.extend(
+            (song.title, song.credit)
+            for song in read_song_lists([cwd / path for path in paths])
+        )
+    return songs
 
 
 def _fetch(
@@ -326,9 +350,8 @@ def main(
             LyricsCache(resolve_cache_dir(environment, directory)).clear()
         else:
             settings = load_settings(environment, directory)
-            pairs = cast("list[list[str]]", args.song)
             cache = LyricsCache(settings.cache_dir)
-            _fetch([(title, credit) for title, credit in pairs], settings, cache)
+            _fetch(_requested_songs(args, directory), settings, cache)
     except UsageError as error:
         return fail(error, EXIT_USAGE)
     except SourceError as error:

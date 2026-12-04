@@ -1,0 +1,72 @@
+name: weekly-pipeline
+
+# Once a week (Monday 03:00 JST) and on demand: fetch the lyrics, analyze them,
+# build the viewer and deploy it. Nothing else starts it, so a pull request or a
+# push can never reach the deploy step and its Secrets.
+on:
+  schedule:
+    - cron: "0 18 * * 0"
+  workflow_dispatch:
+
+# The token is read-only on purpose: the pipeline publishes through Cloudflare
+# and has no reason to write to the repository.
+permissions:
+  contents: read
+
+# All four stages are steps of one job because the lyrics and the analysis
+# output live only in the runner's temporary directory. They must not leave the
+# job, so no artifact, cache, Pages publishing, release, commit or push is used.
+# A failing step fails the job and stops the later steps: no step is allowed to
+# continue on error or to run regardless of the earlier ones.
+jobs:
+  pipeline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    # Every action is pinned to a commit SHA (the tag is a trailing comment).
+    # This job carries the Cloudflare deploy token, and a tag that is moved
+    # would run new code before the deploy step.
+    steps:
+      # The repository uses SHA-256 object IDs, which actions/checkout handles
+      # only from v6.0.3 on. No later step needs the GITHUB_TOKEN in
+      # .git/config, so it is not persisted.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      # uv's own cache is left off: nothing may be carried out of the job.
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
+        with:
+          enable-cache: false
+      - run: uv sync
+      # Bun's cache is left off for the same reason.
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          no-cache: true
+      - run: bun install --frozen-lockfile
+      # The cache holds the lyrics, which are copyrighted. It lies under the
+      # runner's temporary directory (the command refuses any other place) and
+      # disappears with the runner. The step logs only the counts.
+      - name: Fetch the lyrics
+        run: uv run poe lyrics fetch --songs data/songs/hiragana-keyakizaka46.csv --songs data/songs/hinatazaka46.csv
+        env:
+          SLW_LYRICS_CACHE_DIR: ${{ runner.temp }}/lyrics
+      # The analysis reads the cache the previous step wrote and writes the
+      # frequency JSON and the word clouds, which hold no lyrics.
+      - name: Analyze the lyrics
+        run: uv run poe analyze --songs data/songs/hiragana-keyakizaka46.csv --songs data/songs/hinatazaka46.csv --output "${{ runner.temp }}/out"
+        env:
+          SLW_LYRICS_CACHE_DIR: ${{ runner.temp }}/lyrics
+      - name: Build the viewer
+        run: bun run build
+        env:
+          SLW_SITE_INPUT_DIR: ${{ runner.temp }}/out
+      # The four values reach only this step. Whether the site goes out is
+      # decided by the publication gate inside the deploy command: unset
+      # Secrets, or an Access setup that is not closed, fail this step and so
+      # the job. The values are never echoed.
+      - name: Deploy the viewer
+        run: bun run deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          SLW_PAGES_PROJECT: ${{ secrets.SLW_PAGES_PROJECT }}
+          SLW_ACCESS_EMAIL: ${{ secrets.SLW_ACCESS_EMAIL }}

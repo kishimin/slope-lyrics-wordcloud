@@ -60,6 +60,25 @@ PR では `atdd-unlock-approved` ラベルの有無からこの値を設定す�
 
 歌詞のローカルキャッシュは `.cache/lyrics/`、解析結果の出力先は `out/` に置く。どちらも `.gitignore` 済みで、コミットしない。
 
+## 歌詞の取得
+
+`uv run poe lyrics fetch` で歌詞をキャッシュへ取得する。曲は次の 2 つの形で渡せ、どちらも繰り返せて、併用もできる。
+
+- `--song <曲名> <名義>`: 曲を 1 つ指定する
+- `--songs <楽曲一覧の CSV>`: 楽曲一覧の全行の曲を取得する。形と誤りの扱いは `survey` と `analyze` と同じで、誤りがあれば何も取得せず、何もキャッシュへ書かずに、`error:` で始まる 1 行を出して終了コード 2 で終える
+
+標準出力は `found=<N> not-found=<M>` の 1 行だけで、`N + M` は渡した曲の数である。歌詞は標準出力にも標準エラーにも出さない。
+`uv run poe lyrics clear-cache` はキャッシュを空にする。環境変数は `docs/design.md` の「取得のコマンドと設定」に従う。
+
+## 週次の実行
+
+`.github/workflows/weekly-pipeline.yml` が、毎週月曜 3:00 JST（`schedule`）と手動（`workflow_dispatch`）で、取得、解析、画面のビルド、デプロイを 1 つのジョブで順に行う。
+歌詞のキャッシュと解析の出力はランナーの一時領域（`$RUNNER_TEMP`）だけに置き、ジョブの終了とともに消える。アーティファクト、キャッシュ、コミット、Release へは渡さない。
+権限は `contents: read` だけである。
+
+デプロイのステップは、リポジトリの Secrets に `CLOUDFLARE_API_TOKEN`・`CLOUDFLARE_ACCOUNT_ID`・`SLW_PAGES_PROJECT`・`SLW_ACCESS_EMAIL` の 4 つが設定され、Cloudflare Access が本番・プレビューの両方を本人だけに制限しているときだけ通る。
+どちらかが満たされなければ公開ゲートがデプロイのステップを失敗させ、ジョブも失敗する。4 つの Secrets と Access の設定は、リポジトリのオーナーが `docs/deploy.md` の手順で行う。
+
 ## 解析
 
 `uv run poe analyze --songs <楽曲一覧の CSV> [--output <ディレクトリ>]` で、集計単位ごとの頻度 JSON とワードクラウド PNG を作る。`--songs` は繰り返せる。`--output` を省略すると作業ディレクトリの `out` に書く。

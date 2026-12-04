@@ -162,6 +162,7 @@
 取得とキャッシュの削除は `python -m slope_lyrics_wordcloud.lyrics`（`uv run poe lyrics <引数>`）で行う。
 
 - `fetch --song <曲名> <名義>`（繰り返し可）: 取得してキャッシュへ置き、標準出力に `found=<N> not-found=<M>` の 1 行だけを出す
+- `fetch --songs <楽曲一覧の CSV>`（繰り返し可、`--song` と併用可）: 楽曲一覧の全行の曲名と名義を `--song` と同じく取得してキャッシュへ置く。楽曲一覧の形と誤りの扱いは `survey` と同じで、誤りがあれば何も取得せずに終了コード 2 で終える。出力は `--song` と同じ 1 行で、`found` と `not-found` の和は渡した曲の数（`--song` の数と楽曲一覧の行数の和）である
 - `clear-cache`: キャッシュのディレクトリの中身をすべて消す（キャッシュには歌詞しか置かないため、歌詞だけを選んで消すことはしない）
 
 | 環境変数                | 内容                                                                   | 既定                                 |
@@ -400,6 +401,30 @@ typescript-eslint は `recommended` と `recommendedTypeChecked` に代えて、
 - アプリケーションの一覧は全ページを読む。応答に `result_info.total_pages` が無いとき、または 100 ページを超えるときは、全体を読み切れたと見なさず、デプロイしない。
 
 満たさないとき（環境変数が足りない、API が失敗した、応答が読めない、上の条件に合わない）は、wrangler を呼ばず、標準エラーに `error:` で始まる行を 1 行出して 0 以外で終わる。公開ゲートの既定は「閉じている」である。
+
+## 定期実行
+
+取得 → 解析 → 画面のビルド → デプロイを、GitHub Actions のワークフロー `.github/workflows/weekly-pipeline.yml` で行う。
+
+- 起動は `schedule`（cron `0 18 * * 0`。毎週月曜 3:00 JST の週 1 回）と `workflow_dispatch` だけである。
+- `permissions` は `contents: read` だけにする。リポジトリへ書き込む手段を持たない。
+- このジョブはデプロイの API トークンを持つため、デプロイより先に動くものを固定する。アクションはコミット SHA で指定し（タグは書き換えられるため）、checkout は認証情報を残さず（`persist-credentials: false`）、uv と Bun の準備はキャッシュを使わない（`enable-cache: false`・`no-cache: true`。ジョブの外へ何も持ち出さないため）。Python の依存の固定（`uv.lock`）は #19 で行う。
+- ジョブの上限時間は 60 分とする。LRCLIB への要求は 1 秒に 1 件以下・1 件 30 秒で打ち切りのため、対象の約 160 曲は通常数分で終わり、詰まった 1 件はそこで失敗として止まる。
+- 下の 4 つのステップの前に、準備として checkout、uv と依存の導入（`uv sync`）、Bun と依存の導入（`bun install --frozen-lockfile`）を行う。
+- 1 つのジョブの中で、次のステップをこの順に実行する。どのステップも失敗すればジョブが失敗し、後のステップを実行しない（`continue-on-error`・`if: always()`・`|| true` などで失敗を打ち消さない）。
+
+| 順 | ステップ                       | コマンド                                                                                         |
+| -- | ------------------------------ | ------------------------------------------------------------------------------------------------ |
+| 1  | 歌詞の取得                     | `uv run poe lyrics fetch --songs data/songs/hiragana-keyakizaka46.csv --songs data/songs/hinatazaka46.csv` |
+| 2  | 解析（頻度 JSON と PNG）       | `uv run poe analyze --songs <同じ 2 ファイル> --output "$RUNNER_TEMP/out"`                         |
+| 3  | 画面のビルド                   | `bun run build`（`SLW_SITE_INPUT_DIR` は `$RUNNER_TEMP/out`）                                    |
+| 4  | デプロイ                       | `bun run deploy`（「デプロイ」の公開ゲートを通る。wrangler を直接呼ばない）                       |
+
+- 歌詞のキャッシュは `SLW_LYRICS_CACHE_DIR` を `$RUNNER_TEMP/lyrics` にして、ランナーの一時領域にだけ置く。解析の出力も `$RUNNER_TEMP/out` に置く。
+- 取得と解析のステップがログに出すのは、各コマンドが定める件数の 1 行（`found=<N> not-found=<M>`、`units=<N> missing=<K>`）だけである。シェルのトレース（`set -x`・`bash -x`）を使わない。
+- `actions/upload-artifact`・`actions/cache`・コミットや push・Release・GitHub Pages への公開を行うアクションやコマンドを使わない。
+- デプロイに使う 4 つの値（`CLOUDFLARE_API_TOKEN`・`CLOUDFLARE_ACCOUNT_ID`・`SLW_PAGES_PROJECT`・`SLW_ACCESS_EMAIL`）は GitHub Secrets から、デプロイのステップの `env` にだけ渡す。ワークフローに値を直接書かない。`bun run deploy` は、公開ゲートが閉じて失敗するときも、API トークンと許可するメールアドレス（`CLOUDFLARE_API_TOKEN`・`SLW_ACCESS_EMAIL`）の値を標準出力・標準エラーに出さない。プロジェクト名は拒否の理由に宛先のホスト名として現れうるため、この対象にしない。
+- Secrets が未設定のとき、または Access が「公開ゲートの検査」を満たさないとき、デプロイのステップは公開ゲートによって失敗し、ジョブも失敗する。
 
 ## 未決事項
 
