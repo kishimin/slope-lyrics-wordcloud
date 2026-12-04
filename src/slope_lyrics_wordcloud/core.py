@@ -121,8 +121,13 @@ class LyricsCache:
 
     def read(self, title: str, credit: str) -> str | None:
         """Return the cached lyrics of the song, or None if it has no entry."""
+        entry = self._directory / f"{cache_key(credit, title)}.txt"
+        # A link could point at any file, and its content would be taken for lyrics.
+        if entry.is_symlink():
+            message = "a cached lyrics file must not be a symlink"
+            raise SourceError(message)
         try:
-            data = (self._directory / f"{cache_key(credit, title)}.txt").read_bytes()
+            data = entry.read_bytes()
         except FileNotFoundError:
             return None
         try:
