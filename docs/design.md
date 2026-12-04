@@ -420,7 +420,7 @@ typescript-eslint は `recommended` と `recommendedTypeChecked` に代えて、
 - 歌詞のキャッシュは `SLW_LYRICS_CACHE_DIR` を `$RUNNER_TEMP/lyrics` にして、ランナーの一時領域にだけ置く。解析の出力も `$RUNNER_TEMP/out` に置く。
 - 取得と解析のステップがログに出すのは、各コマンドが定める件数の 1 行（`found=<N> not-found=<M>`、`units=<N> missing=<K>`）だけである。シェルのトレース（`set -x`・`bash -x`）を使わない。
 - `actions/upload-artifact`・`actions/cache`・コミットや push・Release・GitHub Pages への公開を行うアクションやコマンドを使わない。
-- デプロイに使う 4 つの値（`CLOUDFLARE_API_TOKEN`・`CLOUDFLARE_ACCOUNT_ID`・`SLW_PAGES_PROJECT`・`SLW_ACCESS_EMAIL`）は GitHub Secrets から、デプロイのステップの `env` にだけ渡す。ワークフローに値を直接書かない。
+- デプロイに使う 4 つの値（`CLOUDFLARE_API_TOKEN`・`CLOUDFLARE_ACCOUNT_ID`・`SLW_PAGES_PROJECT`・`SLW_ACCESS_EMAIL`）は GitHub Secrets から、デプロイのステップの `env` にだけ渡す。ワークフローに値を直接書かない。`bun run deploy` は、公開ゲートが閉じて失敗するときも、これらの値を標準出力・標準エラーに出さない。
 - Secrets が未設定のとき、または Access が「公開ゲートの検査」を満たさないとき、デプロイのステップは公開ゲートによって失敗し、ジョブも失敗する。
 
 ## 未決事項
