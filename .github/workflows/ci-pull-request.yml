@@ -54,6 +54,7 @@ jobs:
       - run: bun run lint
       - run: bun run lint:markup
       - run: bun run typecheck
+      - run: bun run test:eslint
       - run: bun run test:small
       - run: bun run test:medium
       - run: bun run test:storybook

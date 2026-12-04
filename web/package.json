@@ -13,6 +13,7 @@
     "lint:markup": "markuplint \"src/**/*.tsx\"",
     "typecheck": "tsc -b --noEmit",
     "preview": "vite preview --outDir .e2e-dist --port 4318 --strictPort",
+    "test:eslint": "node --test eslint.config.rule-tests.mjs",
     "test:small": "vitest run --project=unit small.test",
     "test:medium": "vitest run --project=unit medium.test",
     "test:storybook": "vitest run --project=storybook",
