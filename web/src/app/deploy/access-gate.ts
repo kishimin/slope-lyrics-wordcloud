@@ -13,10 +13,12 @@ const PER_PAGE = 50;
 // A bound on what a misbehaving API can make the gate read.
 const MAX_PAGES = 100;
 
+// `total_pages` is required: an answer that does not say how many pages there
+// are cannot show that the first one was the whole list.
 const answerSchema = z.object({
   success: z.literal(true),
   result: z.array(z.unknown()),
-  result_info: z.object({ total_pages: z.number() }).optional(),
+  result_info: z.object({ total_pages: z.number() }),
 });
 
 type PageResult =
@@ -60,7 +62,7 @@ const readPage = async (
   return {
     ok: true,
     apps: answer.data.result,
-    totalPages: answer.data.result_info?.total_pages ?? 1,
+    totalPages: answer.data.result_info.total_pages,
   };
 };
 
