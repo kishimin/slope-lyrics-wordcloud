@@ -45,6 +45,13 @@ def test_the_longest_unit_is_kept_in_split_mode_c(tokenize: Tokenize) -> None:
     assert list(tokenize("国家公務員")) == [Morpheme("名詞", "国家公務員")]
 
 
+def test_the_dictionary_form_is_used_not_the_normalized_form(
+    tokenize: Tokenize,
+) -> None:
+    """Sudachi normalizes `ありがとう` to `有り難う`, but the word keeps its form."""
+    assert list(tokenize("ありがとう")) == [Morpheme("感動詞", "ありがとう")]
+
+
 def test_an_empty_text_has_no_morpheme(tokenize: Tokenize) -> None:
     """Nothing to analyze, nothing returned."""
     assert list(tokenize("")) == []
