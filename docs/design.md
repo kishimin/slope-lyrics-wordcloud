@@ -337,6 +337,7 @@ typescript-eslint は `recommended` と `recommendedTypeChecked` に代えて、
 | `lint`           | oxlint の後に ESLint                                                                  |
 | `lint:markup`    | markuplint                                                                            |
 | `typecheck`      | TypeScript（strict）の型検査                                                          |
+| `test:eslint`    | `eslint-rules/` の 9 規則の RuleTester のテストと、規則が対象ファイルに効く設定の検査 |
 | `test:small`     | Vitest の Small のテスト（`*.small.test.ts(x)`）                                      |
 | `test:medium`    | Vitest の Medium のテスト（`*.medium.test.ts(x)`）                                    |
 | `test:storybook` | Storybook のストーリーを Vitest で検査                                                |
@@ -353,6 +354,8 @@ typescript-eslint は `recommended` と `recommendedTypeChecked` に代えて、
 
 - `<入力>/frequencies/<kind>/<id>.json` を頻度 JSON、`<入力>/wordclouds/<kind>/<id>.png` をその単位のワードクラウド PNG として読む。
 - 頻度 JSON が 1 つも無いとき、または頻度 JSON が「解析のコマンド」の形（キー・型）に合わないときは、何も書き出さずに 0 以外で終わる。形に無いキーを持つ JSON も誤りとする（画面へ歌詞が紛れ込む経路を作らないため）。
+- 頻度 JSON の置き場所 `frequencies/<kind>/<id>.json` は、その JSON の `unit.kind` と `unit.id` と一致しなければならない。一致しないとき、および 2 つのファイルが同じ単位を名乗るときは、何も書き出さずに 0 以外で終わる。出力先は `unit.kind` と `unit.id` から決まり、入力は置き場所で見つかるため、食い違いを許すと別の単位のページを上書きする。
+- 誤りの報告は、ファイルの場所と誤りの種類だけを示す。値やキー名は出さない（歌詞が標準エラーや CI のログへ出る経路を作らないため）。
 - 入力はビルドのたびに渡す。頻度 JSON・PNG・ビルドの出力（`web/dist/`）はリポジトリへコミットしない（`.gitignore` 済み）。
 
 ### ビルドの出力
@@ -387,8 +390,12 @@ typescript-eslint は `recommended` と `recommendedTypeChecked` に代えて、
 `deploy` は wrangler を呼ぶ前に、Cloudflare API（`GET /accounts/<アカウント ID>/access/apps`）で Access の設定を読み、次をすべて満たすときだけデプロイする。
 
 - 上の環境変数のうち、既定を持たない 4 つがすべて設定されている（空文字は未設定とみなす）。
-- 本番のホスト名 `<プロジェクト>.pages.dev` と、プレビューのホスト名 `*.<プロジェクト>.pages.dev` のそれぞれを、Access のアプリケーションが保護している。
-- それらのアプリケーションのポリシーがすべて `allow` で、許可する対象が `SLW_ACCESS_EMAIL` のメールアドレス 1 つだけである（`everyone`・メールのドメイン・`bypass` などを含まない）。
+- 本番のホスト名 `<プロジェクト>.pages.dev` と、プレビューのホスト名 `*.<プロジェクト>.pages.dev` のそれぞれを、パスを限らずに保護するアプリケーションがある。
+- Access はより具体的なアプリケーションを優先する。そのため、`<プロジェクト>.pages.dev` またはそのサブドメイン（`abc123.<プロジェクト>.pages.dev`、`*.abc123.<プロジェクト>.pages.dev` など）を、パス付き（`<プロジェクト>.pages.dev/units` など）でも、宛先（`domain`・`self_hosted_domains`・`destinations`）のどれかに持つアプリケーションは、すべて検査の対象にする。
+- 検査の対象のアプリケーションは、すべて種類が `self_hosted` である。ほかの種類は保護と数えず、その宛先がこれらのホスト名に届くときはデプロイしない。
+- 検査の対象のアプリケーションのポリシーがすべて `allow` で、許可する対象が `SLW_ACCESS_EMAIL` のメールアドレス 1 つだけである（`everyone`・メールのドメイン・`bypass` などを含まない）。
+- 宛先がホスト名として読めないアプリケーションが 1 つでもあるときは、デプロイしない。どこへ届くか分からないため、無関係に見えるアプリケーションも含める。
+- アプリケーションの一覧は全ページを読む。応答に `result_info.total_pages` が無いとき、または 100 ページを超えるときは、全体を読み切れたと見なさず、デプロイしない。
 
 満たさないとき（環境変数が足りない、API が失敗した、応答が読めない、上の条件に合わない）は、wrangler を呼ばず、標準エラーに `error:` で始まる行を 1 行出して 0 以外で終わる。公開ゲートの既定は「閉じている」である。
 

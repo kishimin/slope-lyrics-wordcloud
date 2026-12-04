@@ -29,6 +29,7 @@
 | `bun run lint` | oxlint の後に ESLint（Zipnami の規則と typescript-eslint の `strictTypeChecked`・`stylisticTypeChecked`）を実行する |
 | `bun run lint:markup` | markuplint で JSX のマークアップを検査する |
 | `bun run typecheck` | TypeScript（strict）で型を検査する |
+| `bun run test:eslint` | `web/eslint-rules/` の 9 規則を RuleTester で検査し、規則が対象ファイルに効く設定かを確かめる |
 | `bun run test:small` | Vitest の Small のテスト（`*.small.test.ts(x)`）を実行する |
 | `bun run test:medium` | Vitest の Medium のテスト（`*.medium.test.ts(x)`）を実行する |
 | `bun run test:storybook` | Storybook のストーリーを Vitest で検査する |
