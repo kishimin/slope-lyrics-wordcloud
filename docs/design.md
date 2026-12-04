@@ -366,7 +366,7 @@ typescript-eslint は `recommended` と `recommendedTypeChecked` に代えて、
 
 集計単位のページは次を表示する。
 
-- ワードクラウド画像: `web/dist/wordclouds/<kind>/<id>.png`（入力の PNG の写し）を `<img>` で表示する。PNG が無い単位（`words` が空の単位）は、画像の代わりに表示する語が無いことを書く。
+- ワードクラウド画像: `web/dist/wordclouds/<kind>/<id>.png`（入力の PNG の写し）を `<img>` で表示する。PNG が無い単位（`words` が空の単位）は、`<img>` を置かず、本文に「表示する語がありません」と書く。
 - 上位語の表: 頻度 JSON の `words` を、その順に 1 行 1 語で、順位・語・頻度の列で表示する。`words` に無い語は表示しない。
 - 統計値: 曲数・延べ語数・異なり語数・未取得曲数（頻度 JSON の `stats`）。
 
