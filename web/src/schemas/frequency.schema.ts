@@ -49,6 +49,12 @@ const frequencySchema = z.strictObject({
 /** A frequency JSON as the analysis writes it. */
 export type Frequency = z.infer<typeof frequencySchema>;
 
+/** The aggregation unit a frequency JSON describes. */
+export type FrequencyUnit = Frequency["unit"];
+
+/** One of the kinds of aggregation unit. */
+export type UnitKind = (typeof UNIT_KINDS)[number];
+
 /**
  * Checks a parsed frequency JSON against the design's shape.
  * @param {unknown} input - The value read from a frequency JSON file.
