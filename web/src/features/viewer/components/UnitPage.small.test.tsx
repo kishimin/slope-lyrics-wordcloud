@@ -1,0 +1,72 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, test } from "vitest";
+import { dummyFrequency, dummyUnit } from "../../../tests/frequency-fixtures";
+import {
+  dataRows,
+  headings,
+  imageSources,
+  textNodes,
+} from "../../../tests/html";
+import { UnitPage } from "./UnitPage";
+
+const WORDCLOUD_SRC = "../../wordclouds/group/hinatazaka46.png";
+const NO_WORDS = "表示する語がありません";
+
+const render = (wordcloudSrc: string | null, words = dummyFrequency.words) =>
+  renderToStaticMarkup(
+    <UnitPage
+      frequency={{ ...dummyFrequency, words }}
+      wordcloudSrc={wordcloudSrc}
+    />,
+  );
+
+describe("UnitPage", () => {
+  test("shows the display name of the unit as the main heading", () => {
+    expect(headings(render(WORDCLOUD_SRC), 1)).toStrictEqual([dummyUnit.name]);
+  });
+
+  test("shows the word cloud image from the given path when the unit has one", () => {
+    const html = render(WORDCLOUD_SRC);
+
+    expect(imageSources(html)).toStrictEqual([WORDCLOUD_SRC]);
+    expect(textNodes(html)).not.toContain(NO_WORDS);
+  });
+
+  test("shows no image and says there are no words to show when the unit has no word cloud", () => {
+    const html = render(null, []);
+
+    expect(imageSources(html)).toStrictEqual([]);
+    expect(textNodes(html)).toContain(NO_WORDS);
+  });
+
+  test("lists one table row per word in order with its rank, the word and its count", () => {
+    expect(dataRows(render(WORDCLOUD_SRC))).toStrictEqual([
+      ["1", "ダミー語一", "5"],
+      ["2", "ダミー語二", "3"],
+      ["3", "ダミー語三", "3"],
+    ]);
+  });
+
+  test("lists no table row for a unit without words", () => {
+    expect(dataRows(render(null, []))).toStrictEqual([]);
+  });
+
+  test.each([
+    ["曲数", "7"],
+    ["延べ語数", "4321"],
+    ["異なり語数", "123"],
+    ["未取得曲数", "2"],
+  ])("shows the stat %s with its value %s next to it", (name, value) => {
+    const nodes = textNodes(render(WORDCLOUD_SRC));
+
+    expect(nodes[nodes.indexOf(name) + 1]).toBe(value);
+  });
+
+  test("shows a word that looks like markup as text", () => {
+    const words = [{ word: "<b>ダミー</b>", count: 1 }];
+    const html = render(WORDCLOUD_SRC, words);
+
+    expect(html).not.toContain("<b>");
+    expect(dataRows(html)).toStrictEqual([["1", "<b>ダミー</b>", "1"]]);
+  });
+});

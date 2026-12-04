@@ -81,8 +81,6 @@ describe("parseFrequency", () => {
     ["an id with an upper case letter", { ...dummyUnit, id: "Group" }],
     ["an empty id", { ...dummyUnit, id: "" }],
   ])("rejects a unit with %s", (_reason, unit) => {
-    expect(() => parseFrequency({ ...dummyFrequency, unit })).toThrow(
-      ZodError,
-    );
+    expect(() => parseFrequency({ ...dummyFrequency, unit })).toThrow(ZodError);
   });
 });

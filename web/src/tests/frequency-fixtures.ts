@@ -8,7 +8,7 @@ export const dummySong = {
 };
 
 export const dummyUnit = {
-  kind: "group",
+  kind: "group" as const,
   id: "hinatazaka46",
   name: "ダミー単位一",
   songs: [dummySong],
