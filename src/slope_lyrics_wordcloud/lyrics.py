@@ -103,7 +103,7 @@ def load_settings(env: Mapping[str, str], cwd: Path) -> Settings:
         source=source,
         source_dir=cwd / source_dir_setting if source_dir_setting else None,
         lrclib_url=lrclib_url,
-        cache_dir=_cache_dir(env, cwd),
+        cache_dir=resolve_cache_dir(env, cwd),
     )
 
 
@@ -125,7 +125,7 @@ def _default_cache_dir(cwd: Path) -> Path:
     return resolved
 
 
-def _cache_dir(env: Mapping[str, str], cwd: Path) -> Path:
+def resolve_cache_dir(env: Mapping[str, str], cwd: Path) -> Path:
     """Resolve the cache location, which may only be moved below $RUNNER_TEMP."""
     cache_setting = env.get("SLW_LYRICS_CACHE_DIR")
     if not cache_setting:
@@ -259,6 +259,19 @@ class LyricsCache:
             raise SourceError(message) from None
         self._directory.mkdir(parents=True, exist_ok=True)
         write_atomically(self._directory / f"{key}.txt", data)
+
+    def read(self, title: str, credit: str) -> str | None:
+        """Return the cached lyrics of the song, or None if it has no entry."""
+        try:
+            data = (self._directory / f"{cache_key(credit, title)}.txt").read_bytes()
+        except FileNotFoundError:
+            return None
+        try:
+            return data.decode("utf-8")
+        except UnicodeDecodeError:
+            # Chaining the decode error would print the bytes in a traceback.
+            message = "a cached lyrics file is not valid UTF-8"
+            raise SourceError(message) from None
 
     def clear(self) -> None:
         """Remove everything in the cache directory, keeping the directory."""
@@ -429,7 +442,7 @@ def main(
         if args.command == COMMAND_CLEAR_CACHE:
             # Only the cache location counts here: a source setting left behind
             # must not stand in the way of deleting the lyrics.
-            LyricsCache(_cache_dir(environment, directory)).clear()
+            LyricsCache(resolve_cache_dir(environment, directory)).clear()
         else:
             settings = load_settings(environment, directory)
             pairs = cast("list[list[str]]", args.song)
