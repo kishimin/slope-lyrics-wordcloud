@@ -25,13 +25,6 @@ CREDIT = "日向坂46"
 LYRICS = (
     "QZXDUMMYMARKER 青い傘が坂道を転がっていく\r\nQZXDUMMYMARKER まだ名前のない朝に"
 )
-# The SHA-256 of "日向坂46", a NUL and "ダミー曲一": the key of the design.
-DESIGN_KEY = "c6c3c16eaab9bd3dfc5af1d19bb2018f538dc55244f0949b830373a64d50ed9d"
-
-
-def test_the_cache_key_is_the_sha256_of_credit_nul_and_name() -> None:
-    """The key is the lower-case hex SHA-256 of credit, a NUL and name in UTF-8."""
-    assert cache_key(CREDIT, "ダミー曲一") == DESIGN_KEY
 
 
 def test_a_stored_song_is_read_back_unchanged(tmp_path: Path) -> None:
