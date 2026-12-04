@@ -23,15 +23,15 @@ export const textNodes = (html: string): string[] =>
 /** Returns the `src` of every image on a page. */
 export const imageSources = (html: string): string[] =>
   [...html.matchAll(/<img\b[^>]*\bsrc="([^"]*)"/g)].map(([, src]) =>
-    decodeEntities(src ?? ""),
+    decodeEntities(src),
   );
 
 /** Returns the target and the text of every link on a page. */
 export const links = (html: string): { href: string; text: string }[] =>
   [...html.matchAll(/<a\b[^>]*\bhref="([^"]*)"[^>]*>(.*?)<\/a>/gs)].map(
     ([, href, inner]) => ({
-      href: decodeEntities(href ?? ""),
-      text: textNodes(inner ?? "").join(""),
+      href: decodeEntities(href),
+      text: textNodes(inner).join(""),
     }),
   );
 
@@ -39,16 +39,18 @@ export const links = (html: string): { href: string; text: string }[] =>
 export const dataRows = (html: string): string[][] =>
   [...html.matchAll(/<tr\b[^>]*>(.*?)<\/tr>/gs)]
     .map(([, row]) =>
-      [...(row ?? "").matchAll(/<td\b[^>]*>(.*?)<\/td>/gs)].map(([, cell]) =>
-        textNodes(cell ?? "").join(""),
+      [...row.matchAll(/<td\b[^>]*>(.*?)<\/td>/gs)].map(([, cell]) =>
+        textNodes(cell).join(""),
       ),
     )
     .filter((cells) => cells.length > 0);
 
 /** Returns the text of every heading of the given level. */
-export const headings = (html: string, level: number): string[] =>
-  [
-    ...html.matchAll(
-      new RegExp(`<h${String(level)}\\b[^>]*>(.*?)</h${String(level)}>`, "gs"),
-    ),
-  ].map(([, inner]) => textNodes(inner ?? "").join(""));
+export const headings = (html: string, level: number): string[] => {
+  const tag = `h${String(level)}`;
+  const heading = new RegExp(`<${tag}\\b[^>]*>(.*?)</${tag}>`, "gs");
+
+  return [...html.matchAll(heading)].map(([, inner]) =>
+    textNodes(inner).join(""),
+  );
+};

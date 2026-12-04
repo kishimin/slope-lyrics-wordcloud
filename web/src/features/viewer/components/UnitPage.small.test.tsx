@@ -12,7 +12,7 @@ import { UnitPage } from "./UnitPage";
 const WORDCLOUD_SRC = "../../wordclouds/group/hinatazaka46.png";
 const NO_WORDS = "表示する語がありません";
 
-const render = (wordcloudSrc: string | null, words = dummyFrequency.words) =>
+const pageHtml = (wordcloudSrc: string | null, words = dummyFrequency.words) =>
   renderToStaticMarkup(
     <UnitPage
       frequency={{ ...dummyFrequency, words }}
@@ -22,25 +22,27 @@ const render = (wordcloudSrc: string | null, words = dummyFrequency.words) =>
 
 describe("UnitPage", () => {
   test("shows the display name of the unit as the main heading", () => {
-    expect(headings(render(WORDCLOUD_SRC), 1)).toStrictEqual([dummyUnit.name]);
+    expect(headings(pageHtml(WORDCLOUD_SRC), 1)).toStrictEqual([
+      dummyUnit.name,
+    ]);
   });
 
   test("shows the word cloud image from the given path when the unit has one", () => {
-    const html = render(WORDCLOUD_SRC);
+    const view = pageHtml(WORDCLOUD_SRC);
 
-    expect(imageSources(html)).toStrictEqual([WORDCLOUD_SRC]);
-    expect(textNodes(html)).not.toContain(NO_WORDS);
+    expect(imageSources(view)).toStrictEqual([WORDCLOUD_SRC]);
+    expect(textNodes(view)).not.toContain(NO_WORDS);
   });
 
   test("shows no image and says there are no words to show when the unit has no word cloud", () => {
-    const html = render(null, []);
+    const view = pageHtml(null, []);
 
-    expect(imageSources(html)).toStrictEqual([]);
-    expect(textNodes(html)).toContain(NO_WORDS);
+    expect(imageSources(view)).toStrictEqual([]);
+    expect(textNodes(view)).toContain(NO_WORDS);
   });
 
   test("lists one table row per word in order with its rank, the word and its count", () => {
-    expect(dataRows(render(WORDCLOUD_SRC))).toStrictEqual([
+    expect(dataRows(pageHtml(WORDCLOUD_SRC))).toStrictEqual([
       ["1", "ダミー語一", "5"],
       ["2", "ダミー語二", "3"],
       ["3", "ダミー語三", "3"],
@@ -48,7 +50,7 @@ describe("UnitPage", () => {
   });
 
   test("lists no table row for a unit without words", () => {
-    expect(dataRows(render(null, []))).toStrictEqual([]);
+    expect(dataRows(pageHtml(null, []))).toStrictEqual([]);
   });
 
   test.each([
@@ -57,16 +59,16 @@ describe("UnitPage", () => {
     ["異なり語数", "123"],
     ["未取得曲数", "2"],
   ])("shows the stat %s with its value %s next to it", (name, value) => {
-    const nodes = textNodes(render(WORDCLOUD_SRC));
+    const nodes = textNodes(pageHtml(WORDCLOUD_SRC));
 
     expect(nodes[nodes.indexOf(name) + 1]).toBe(value);
   });
 
   test("shows a word that looks like markup as text", () => {
     const words = [{ word: "<b>ダミー</b>", count: 1 }];
-    const html = render(WORDCLOUD_SRC, words);
+    const view = pageHtml(WORDCLOUD_SRC, words);
 
-    expect(html).not.toContain("<b>");
-    expect(dataRows(html)).toStrictEqual([["1", "<b>ダミー</b>", "1"]]);
+    expect(view).not.toContain("<b>");
+    expect(dataRows(view)).toStrictEqual([["1", "<b>ダミー</b>", "1"]]);
   });
 });
