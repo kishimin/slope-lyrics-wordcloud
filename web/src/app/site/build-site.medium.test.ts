@@ -100,7 +100,7 @@ describe("buildSite", () => {
       { recursive: true },
     );
 
-    await expect(build()).rejects.toThrow();
+    await expect(build()).rejects.toThrow(Error);
     expect(await readdir(workDir())).toStrictEqual(["dist", "input"]);
     expect(await readFile(path.join(outputDir(), "index.html"), "utf8")).toBe(
       "earlier",

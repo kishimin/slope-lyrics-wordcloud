@@ -1,12 +1,12 @@
-import { renderToStaticMarkup } from "react-dom/server";
 import type { ReactElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { IndexPage } from "../../features/viewer/components/IndexPage";
+import { UnitPage } from "../../features/viewer/components/UnitPage";
 import {
   INDEX_FILE,
   unitPageFile,
   wordcloudFileFromUnitPage,
 } from "../../lib/site-paths";
-import { IndexPage } from "../../features/viewer/components/IndexPage";
-import { UnitPage } from "../../features/viewer/components/UnitPage";
 import type { UnitSource } from "./read-site-input";
 
 /** A page of the site: where it is written and what it holds. */
