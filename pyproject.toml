@@ -3,7 +3,14 @@ name = "slope-lyrics-wordcloud"
 version = "0.1.0"
 description = "Word frequencies and word clouds computed from song lyrics, published without the lyrics."
 requires-python = ">=3.12"
-dependencies = []
+# The analysis libraries are pinned like the development tools below, so that the
+# same words and the same pictures come out everywhere.
+dependencies = [
+    "SudachiPy==0.7.0",
+    "SudachiDict-core==20260723.1",
+    "wordcloud==1.9.6",
+    "pillow==13.0.0",
+]
 
 # The development tools are pinned so that the same checks run everywhere.
 # pyright[nodejs] bundles Node.js; plain pyright would download it at run time.
