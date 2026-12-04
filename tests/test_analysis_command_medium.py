@@ -29,6 +29,7 @@ pytestmark = pytest.mark.medium
 EXIT_FAILURE = 1
 EXIT_USAGE = 2
 UNITS = 10
+TOP_WORDS = 100
 FIRST = "ダミー曲一"
 SECOND = "ダミー曲二"
 THIRD = "ダミー曲三"
@@ -126,6 +127,18 @@ def run(setup: Setup) -> int:
     )
 
 
+def run_lists(setup: Setup, *lists: Path) -> int:
+    """Run the command for the song lists, given in this order."""
+    arguments = [part for path in lists for part in ("--songs", str(path))]
+    return main(
+        [*arguments, "--output", str(setup.output)],
+        env=setup.env,
+        cwd=setup.cwd,
+        tokenize=setup.tokenizer,
+        render=setup.renderer,
+    )
+
+
 def frequency_path(setup: Setup, kind: str, unit_id: str) -> Path:
     """Return where the frequency JSON of the unit is written."""
     return setup.output / "frequencies" / kind / f"{unit_id}.json"
@@ -211,6 +224,40 @@ def test_a_png_is_made_from_the_words_of_the_json_in_their_order(
     words = [(entry["word"], entry["count"]) for entry in document["words"]]
     png = setup.output / "wordclouds" / "group" / "hinatazaka46.png"
     assert png.read_bytes() == b"fake-png " + json.dumps(words).encode()
+
+
+def test_the_songs_of_a_unit_follow_the_order_of_the_song_lists_then_their_rows(
+    setup: Setup,
+) -> None:
+    """The second list named first comes first, whatever the file names say."""
+    later = write_songs(setup.cwd / "a.csv", [ROWS[2], ROWS[0]])
+    earlier = write_songs(setup.cwd / "b.csv", [ROWS[1]])
+
+    assert run_lists(setup, earlier, later) == 0
+
+    document = json.loads(
+        frequency_path(setup, "group", "hinatazaka46").read_text(encoding="utf-8"),
+    )
+    titles = [entry["title"] for entry in document["unit"]["songs"]]
+    assert titles == [SECOND, THIRD, FIRST]
+
+
+def test_at_most_100_words_reach_the_renderer_and_they_are_those_of_the_json(
+    setup: Setup,
+) -> None:
+    """With more than 100 distinct words, the picture gets the 100 of the JSON."""
+    many = " ".join(f"w{number:03d}" for number in range(TOP_WORDS + 1))
+    LyricsCache(setup.cache_dir).store(FIRST, HINATA, many)
+
+    assert run(setup) == 0
+
+    document = json.loads(
+        frequency_path(setup, "group", "hinatazaka46").read_text(encoding="utf-8"),
+    )
+    json_words = [(entry["word"], entry["count"]) for entry in document["words"]]
+    assert len(json_words) == TOP_WORDS
+    assert json_words in setup.renderer.calls
+    assert all(len(call) <= TOP_WORDS for call in setup.renderer.calls)
 
 
 def test_each_song_is_analyzed_on_its_own(setup: Setup) -> None:
@@ -326,14 +373,14 @@ def assert_rejected(
     code: int,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """Check exit code 2, one `error:` line, an empty stdout and no output."""
+    """Check exit code 2, one `error:` line, an empty stdout and no files written."""
     captured = capsys.readouterr()
     assert code == EXIT_USAGE, captured.err
     assert captured.out == ""
     lines = captured.err.splitlines()
     assert len(lines) == 1, lines
     assert lines[0].startswith("error:"), lines
-    assert not setup.output.exists()
+    assert files_under(setup.output) == []
     assert setup.renderer.calls == []
 
 
@@ -385,6 +432,17 @@ def test_a_cache_location_outside_the_runner_temp_is_rejected(
     setup.env["SLW_LYRICS_CACHE_DIR"] = str(setup.cwd / "elsewhere")
 
     assert_rejected(setup, run(setup), capsys)
+
+
+def test_a_song_repeated_across_two_song_lists_is_rejected(
+    setup: Setup,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """The same credit and title in two lists is as wrong as in one."""
+    first = write_songs(setup.cwd / "a.csv", [ROWS[0]])
+    second = write_songs(setup.cwd / "b.csv", [ROWS[1], ROWS[0]])
+
+    assert_rejected(setup, run_lists(setup, first, second), capsys)
 
 
 def test_a_missing_songs_argument_is_rejected(
