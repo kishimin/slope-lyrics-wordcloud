@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from slope_lyrics_wordcloud.lyrics import UsageError
+from slope_lyrics_wordcloud.core import UsageError
 
 if TYPE_CHECKING:
     from collections.abc import Mapping

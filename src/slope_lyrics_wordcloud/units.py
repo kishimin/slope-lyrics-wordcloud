@@ -10,7 +10,7 @@ from collections import defaultdict
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from slope_lyrics_wordcloud.lyrics import CREDITS, cache_key
+from slope_lyrics_wordcloud.core import CREDITS, cache_key
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence

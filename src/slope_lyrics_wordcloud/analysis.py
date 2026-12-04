@@ -16,8 +16,7 @@ import sys
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
-from slope_lyrics_wordcloud.frequency import build_frequency, count_words
-from slope_lyrics_wordcloud.lyrics import (
+from slope_lyrics_wordcloud.core import (
     EXIT_FAILURE,
     EXIT_USAGE,
     LyricsCache,
@@ -28,6 +27,7 @@ from slope_lyrics_wordcloud.lyrics import (
     resolve_cache_dir,
     write_atomically,
 )
+from slope_lyrics_wordcloud.frequency import build_frequency, count_words
 from slope_lyrics_wordcloud.songlist import read_song_lists
 from slope_lyrics_wordcloud.stopwords import load_stop_words
 from slope_lyrics_wordcloud.sudachi_tokenizer import build_tokenizer

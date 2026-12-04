@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from datetime import date
 from typing import TYPE_CHECKING
 
-from slope_lyrics_wordcloud.lyrics import CREDITS, UsageError
+from slope_lyrics_wordcloud.core import CREDITS, UsageError
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
