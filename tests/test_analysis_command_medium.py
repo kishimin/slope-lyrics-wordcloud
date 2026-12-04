@@ -335,6 +335,33 @@ def test_other_files_in_the_output_are_kept_and_the_same_names_replaced(
     assert path.read_text(encoding="utf-8") != "old"
 
 
+def test_a_rerun_removes_the_png_of_a_unit_that_has_no_words_any_more(
+    setup: Setup,
+) -> None:
+    """A picture left from the first run would contradict the JSON of the second."""
+    assert run(setup) == 0
+    other = setup.output / "keep.txt"
+    other.write_text("kept", encoding="utf-8")
+    neighbour = setup.output / "wordclouds" / "song" / "unrelated.png"
+    neighbour.parent.mkdir(parents=True, exist_ok=True)
+    neighbour.write_bytes(b"unrelated")
+    pictures_before = files_under(setup.output / "wordclouds")
+    (setup.cache_dir / f"{cache_key(HINATA, FIRST)}.txt").unlink()
+
+    assert run(setup) == 0
+
+    pictures_after = files_under(setup.output / "wordclouds")
+    assert len(pictures_after) < len(pictures_before)
+    for path in files_under(setup.output / "frequencies"):
+        kind, unit_id = path.parent.name, path.stem
+        words = json.loads(path.read_text(encoding="utf-8"))["words"]
+        png = setup.output / "wordclouds" / kind / f"{unit_id}.png"
+        assert png.exists() == bool(words), (kind, unit_id)
+    assert other.read_text(encoding="utf-8") == "kept"
+    assert neighbour.read_bytes() == b"unrelated"
+
+
+
 def test_the_lyrics_reach_neither_the_files_nor_the_output_streams(
     setup: Setup,
     capsys: pytest.CaptureFixture[str],
