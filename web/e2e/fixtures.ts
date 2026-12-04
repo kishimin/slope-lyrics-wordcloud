@@ -6,8 +6,9 @@ interface ViewerFixtures {
 }
 
 export const test = base.extend<ViewerFixtures>({
-  viewerPage: async ({ page }, use) => {
-    await use(viewerPage(page));
+  // Not named `use`: oxlint reads a call of that name as a React hook.
+  viewerPage: async ({ page }, provide) => {
+    await provide(viewerPage(page));
   },
 });
 
