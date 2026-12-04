@@ -107,8 +107,11 @@ describe("checkAccessGate", () => {
       }),
     );
 
-    expect(await checkAccessGate(settings, fetchLike)).toMatchObject({
+    // The reason names the second page's application, so a failed second read
+    // cannot pass for paging that works.
+    expect(await checkAccessGate(settings, fetchLike)).toStrictEqual({
       closed: false,
+      reason: `an Access policy for abc123.${PRODUCTION} does not allow only SLW_ACCESS_EMAIL`,
     });
   });
 
