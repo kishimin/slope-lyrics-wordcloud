@@ -154,6 +154,19 @@ def test_a_unit_of_exactly_100_words_keeps_them_all() -> None:
     assert [word.word for word in frequency.words] == words
 
 
+def test_the_cut_is_made_after_ranking_not_by_insertion_order() -> None:
+    """Words inserted from the largest code point down, the last with a high count."""
+    words = [f"{number:03d}" for number in range(TOP_WORDS, -1, -1)]
+    counts = Counter({word: 2 if word == "000" else 1 for word in words})
+
+    frequency = build_frequency(unit_of(SONG_1), {SONG_1: counts})
+
+    kept = [word.word for word in frequency.words]
+    # The dropped word is the largest code point of those that occur once.
+    assert kept == ["000", *(f"{number:03d}" for number in range(1, TOP_WORDS))]
+    assert f"{TOP_WORDS:03d}" not in kept
+
+
 def test_stats_count_the_songs_with_lyrics_the_tokens_the_types_and_the_missing() -> (
     None
 ):
